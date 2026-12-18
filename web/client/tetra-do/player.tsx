@@ -42,7 +42,8 @@ export const background: string = surface.ink;
 /** Not a page to be found: the game's own page is. */
 export const noindex = true;
 
-export const viewport = "width=device-width, initial-scale=1";
+export const viewport =
+  "width=device-width, initial-scale=1, interactive-widget=resizes-content";
 
 /**
  * Lives in a frame inside somebody's page, so it must not hold on to the gestures that page needs.
