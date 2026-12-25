@@ -1,11 +1,11 @@
 /**
  * The little bit of 3D arithmetic the game's rules need, with no renderer attached.
  *
- * The rules — which rotation an enemy is in, what a shot does to it, whether it is home — are
+ * The rules — which pose a piece is in, what an operator does to it, whether two poses match — are
  * decided on plain numbers, so they can be written, checked and reasoned about without a GPU in
- * sight. The renderer reads the same quaternions and hands them to three.js as they are.
+ * sight. The renderer reads the same quaternions.
  *
- * A quaternion is `[x, y, z, w]`, the order three.js uses, so nothing is shuffled at the border.
+ * A quaternion is `[x, y, z, w]`.
  */
 
 /** A point or a direction. */
@@ -15,10 +15,6 @@ export type Vec3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];
 
 export const IDENTITY: Quat = [0, 0, 0, 1];
-
-export function add(a: Vec3, b: Vec3): Vec3 {
-  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-}
 
 export function sub(a: Vec3, b: Vec3): Vec3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -91,23 +87,4 @@ export function rotate(q: Quat, v: Vec3): Vec3 {
 export function sameRotation(a: Quat, b: Quat, eps = 1e-6): boolean {
   const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   return Math.abs(d) > 1 - eps;
-}
-
-/**
- * The rotation carrying direction `from` onto direction `to` by the shortest way round.
- *
- * @param from A unit vector
- * @param to A unit vector
- */
-export function between(from: Vec3, to: Vec3): Quat {
-  const d = dot(from, to);
-  if (d > 1 - 1e-9) return IDENTITY;
-  if (d < -1 + 1e-9) {
-    // Half a turn about anything perpendicular to `from`.
-    const side = Math.abs(from[0]) < 0.9
-      ? cross(from, [1, 0, 0])
-      : cross(from, [0, 1, 0]);
-    return axisAngle(side, Math.PI);
-  }
-  return axisAngle(cross(from, to), Math.acos(d));
 }

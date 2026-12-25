@@ -138,18 +138,19 @@ web/
       index.tsx      # home — the list of games
       rules.tsx      # any game's rules, around a rendered Markdown body
     gun-shooter/     # everything 群シューター is in the browser
-      page.tsx       # the screen: one island, the arena and its HUD
+      page.tsx       # the screen: one island, and two links under the title
       quat.ts        # the rotation arithmetic the rules are decided on
-      solids.ts      # the five enemy bodies, each set up in its home pose
-      groups.ts      # each group, its axes and spots, and what a shot at each does
-      game.ts        # waves, shots, the e砲, the score — and the one instance
-      engine.ts      # three.js: the camera, picking a spot, input, the juice
-      enemy-view.ts  # one enemy's mesh, turned to the element it is in
-      fx.ts          # sparks, shards, shockwaves, beams, popups
-      stage.ts       # the floor, and the line round the turret
-      sound.ts       # every sound, synthesised
+      groups.ts      # the three solids and their groups, and what each key does to each pose
+      game.ts        # the round: enemies, shots, the score — and the one instance
+      solid.ts       # how a solid is drawn: which faces show, their inks, marks and dots
+      scene.ts       # the field on a canvas: lanes, the piece, the numbers, what flies
+      engine.ts      # the frame, the keys and flicks, and the title's demonstration
+      lettering.ts   # the numerals and the name, as strokes
+      op-icon.ts     # the six operators' signs
+      palette.ts     # the inks
+      sound.ts       # every sound and the beat, synthesised
       islands/
-        gun-arena.tsx  # the arena's box, and the HUD over it
+        gun-arena.tsx  # the canvas's box, the six keys, the title and the result
     sci-american-2008/  # M₁₂, M₂₄ and Dotto, the three puzzles from Scientific American
       page.tsx       # the page: where they come from, and one island
       moves.ts       # the moves as data — permutations, and Dotto's table and its four ops
@@ -182,6 +183,7 @@ web/
     rules.ts         # the rules: the Markdown, and what turns it into a page
     gun-shooter/
       rules.md       # 群シューター's rules
+      art.ts         # the picture on its social card
     sci-american-2008/
       rules.md       # the three puzzles' rules, and what the reconstruction guessed
     tetra-do/        # everything テトラ道 is on the server
@@ -243,78 +245,56 @@ because `env(safe-area-inset-*)` reads `0px` until a page asks for
 
 ## 群シューター
 
-A shooter where the targets are groups. Each enemy is a solid — a triangle or
-square plate, a tetrahedron, a cube, a dodecahedron — whose rotations form D₃,
-D₄, A₄, S₄ or A₅, and its state is one element of that group: the rotation from
-its home pose, the `e` face upright and facing the turret. Bring an enemy to `e`
-and the e砲 finishes it; fire the e砲 at anything else and it bounces, and the
-enemy turns slowly once round on the spot — back where it was, out of reach
-meanwhile, still coming. The square plate comes first: its quarter turns are the
-easiest to read.
+Sixty seconds of finding the element between two poses. The player holds a solid
+and turns it with six keys; enemies are the same solid in other poses; the moment
+the two match, the enemy is shot. There is no trigger and nothing to aim, so all
+there is to be good at is composing operators quickly, and the score is that:
 
-The enemies come down one lane in the middle of the field, in single file, and
-only the one at the front can be shot. Each comes in from the side first,
-tumbling slowly so every side of it shows once, and stops turning as it lands on
-the lane — in the element it will be shot from. Nobody shoots back.
+```
+points = base[fewest operators] × speed (×5 … ×1) × chain (×1 … ×4)
+```
 
-The shots are where they land. Every rotation of these solids is a turn about
-one axis, and every axis comes out through a face's middle, a corner, or an
-edge's middle. A round that hits one of those spots turns the enemy one step
-about the axis through it — `360° / k`, `k` being how many steps make a full
-turn — clockwise or anticlockwise as the turret sees it, by which button fired
-it. So undoing an enemy is its inverse: the same axis, the other way. Most
-elements are one step about some axis and go home in one shot; a half turn about
-a cube's face or two steps round a dodecahedron's take two. `groups.ts` works
-all of it out from the solid at load — the elements, the axes (from the elements
-themselves), the spots where they leave the surface and whether that is a face,
-an edge or a corner, a table of what each round at each spot does to each
-element, and every element's distance home. A plate is named as the player sees
-it, a polygon rather than a thin prism: its corners are corners and the middles
-of its sides are edges. A spot is fixed to the body, so a shot multiplies on the
-right: `g · s`.
+An enemy that goes is replaced at once, so the pace is only ever the player's.
+The base is worth more than the sum of its operators (100, 300, 600), which is
+what makes a two-operator word better than two one-operator ones. A kill that
+took the long way round earns nothing for speed and ends the chain: without
+that, hammering keys at random was as good as thinking at a moderate pace, and
+`game_test.ts` holds it to that. "Fewest" is counted for each enemy from the last
+kill or from when it appeared, whichever is later, so nobody is charged for moves
+made before an enemy was there.
 
-Nothing is aimed by pointing. A joystick picks the spot: on a phone it appears
-under the left thumb and the buttons sit under the right; at a keyboard it is
-W A S D, a step to the next spot that way at a time — a tie between the middle
-and the next spot round goes to the middle, so on a triangle's hexagon of spots
-one key always leads back — or the mouse, as a stick
-centred on the front enemy; J, K and L (or Space) fire. `game.ts` keeps where
-the stick points as a direction in the front enemy's frame and aims at the
-reachable spot nearest it, so after a turn the stick stays put and the aim is
-whatever spot is there now. Rounds only reach the turret's half of an enemy,
-which costs nothing: every axis has at least one end on that half, and both ways
-round are available from either end.
+`groups.ts` has the three courses — a square tile (D₄, 8 poses), a tetrahedron
+(A₄, 12) and a cube (S₄, 24) — on the same six keys. A key is a turn about an axis
+fixed to the screen, so it multiplies on the left: `s` in pose `g` gives `s · g`.
+The elements, the table of what each key does and the distance between every two
+poses are all worked out from the keys at load; the number on an enemy's shoulder
+is that distance. The rules page states several facts about these groups, and
+`groups_test.ts` checks the counts and the relations.
 
-The camera is above and behind the turret, so the side of an enemy the player
-sees is roughly the side its `e` face belongs on. A dashed outline marks where
-the `e` face goes, and every other face carries an arrow pointing the short way
-round to it (the face straight opposite has none: every way is as short).
+The clock starts at the first press rather than at a count of three. Until then
+the field is there to be read, and a key that helps is lit — as it is whenever a
+player stops for a few seconds, and through the first four kills on a course they
+have no score on. That and the title, where the game plays itself, are the whole
+tutorial.
 
-The field teaches in three steps: on the first two waves every enemy shows the
-spot to hit and which way; on the next two it shows only the axis it is turned
-about; after that, nothing. An axis through a corner is never drawn as a line:
-the corner lights up instead, for the aim, the hint and the turn alike. The HUD always names the spot the stick is on —
-"頂点を通る軸で 120°（3 回で 1 周・位数 3）".
+It is drawn on a 2D canvas. Every solid is convex, so drawing the faces that look
+this way is drawing the solid, and there is no need of WebGL, a depth buffer or a
+library. The look is a print: flat inks, an ink outline, dots for shade. Shade is
+never a darker ink, because colour is what tells a pose — and each face carries a
+mark as well, for eyes that do not tell the inks apart. `panels` in `solid.ts`
+gives the faces as plain outlines, and the field, the title's pictures and the
+social card are all drawn from it.
 
-Only the effects glow. The bloom pass is thresholded above white, and the
-enemies are lit, matte and never pushed past it, so the `e` on one — ink on a
-white face — stays legible through any explosion.
-
-The rules are plain numbers. `solids.ts` builds each body in its home pose,
-`groups.ts` works out its group as above, and `game.ts` runs the waves on top.
-Nothing there touches three.js.
-
-`engine.ts` is the only module that does, and the island loads it with a dynamic
-`import()` once it is in a browser. That keeps three.js (most of a 600 KB chunk)
-out of the server render and out of the page's first download: the HUD hydrates
-immediately and the arena follows.
+The rules never wait for the picture. A press changes the pose, and shoots, at
+once; `scene.ts` then turns the piece through every operator in order, faster the
+more are queued, and shows a kill when the turn that made it ends.
 
 One thing about handing a box to code the island does not render: give the box a
 fixed child. `@remix-run/ui`'s reconciler empties an element whose rendered
 children are none (`textContent = ""`) whenever the island redraws —
 `data-rmx-preserve-dom` does not stop it — so a canvas appended into an empty box
-vanishes on the first HUD update. `gun-arena.tsx` renders one `<span hidden />`
-into the box, and the canvas the engine appends after it is left alone.
+vanishes on the first redraw. `gun-arena.tsx` renders one `<span hidden />` into
+the box, and the canvas the engine appends after it is left alone.
 
 ## 3つの群論パズル
 

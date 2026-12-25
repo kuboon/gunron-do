@@ -1,336 +1,313 @@
 /**
- * The enemies, as groups — and the shots, as where on the enemy they land.
+ * The three courses, as groups — and the six keys, as operators on them.
  *
- * Each kind of enemy is a solid, and the rotations that land that solid on itself are a group: the
- * dihedral groups D₃ and D₄ for the plates, A₄ for the tetrahedron, S₄ for the cube and the
- * octahedron — duals of each other, so the same group — and A₅ for the dodecahedron. An enemy's state is one element of its group — the rotation that takes the home
- * pose to the pose it is in now — and the home pose, the `e` face upright and facing the turret, is
- * the identity `e`.
+ * Each course is a solid seen from one fixed side, and the rotations that land that solid on itself
+ * are a group: D₄ for the square tile, A₄ for the tetrahedron, S₄ for the cube. A pose is one
+ * element of the group — the rotation that takes the resting pose to it — so "the solid looks like
+ * this" and "the element is `g`" are the same statement, and two solids that look alike are at the
+ * same element.
  *
- * Every element other than `e` is a turn about one axis (Euler's rotation theorem), and every axis
- * of these solids comes out of it through a face's middle, a corner, or an edge's middle. That is
- * the shot: hit the enemy at one of those spots and it turns one step about the axis through it —
- * clockwise as the turret sees it for a 右回し round, the other way for a 左回し. One step is
- * `360° / k`, where `k` is how many steps make a full turn about that axis, so a round at a corner
- * of the cube turns it 120° and three of them bring it back.
+ * An operator is a turn about an axis fixed to the *screen*, not to the solid: → always carries the
+ * front to the right, whatever the solid is showing at the time. So pressing `s` in pose `g` is a
+ * multiplication on the left, `s · g`, and pressing `s` and then `t` is `t · s · g`. All three
+ * courses are played with the same six keys, and what a key does on each is the turn of that solid
+ * which goes the way the key points:
  *
- * So the way to undo an enemy is its inverse: the same axis it is turned about, the other way. Most
- * elements are one step about some axis and go home in one shot; the rest — a half turn about a
- * cube's face, two steps round a dodecahedron's face — take two.
+ * |      | tile (D₄)                | tetrahedron (A₄)                      | cube (S₄)       |
+ * | ---- | ------------------------ | ------------------------------------- | --------------- |
+ * | ← →  | half turn, over sideways | half turn: front corner ⇄ left / right | quarter turn    |
+ * | ↑ ↓  | half turn, over endways  | half turn: front corner ⇄ top          | quarter turn    |
+ * | ↺ ↻  | quarter turn, flat       | third of a turn, flat                  | quarter turn    |
  *
- * The spots are fixed to the body, so a shot is a multiplication on the right: hitting spot `s` of
- * an enemy in `g` puts it in `g · s`. In the turret's view that is the same as turning it about a
- * fixed axis on the left, which is why a shot always turns the enemy the way it looks as if it
- * should. Everything here — the elements, the spots, a table of what each shot does to each
- * element, and each element's distance from `e` — is worked out once, at load.
+ * Everything the rules need — the elements, what each key does to each element, and how many
+ * presses lie between any two poses — is worked out here once, at load.
  */
 
 import {
   axisAngle,
+  conjugate,
+  cross,
   dot,
   IDENTITY,
   mul,
   normalize,
   type Quat,
-  rotate,
   sameRotation,
-  scale,
+  sub,
   type Vec3,
 } from "./quat.ts";
-import {
-  cube,
-  dodecahedron,
-  faceCentre,
-  faceNormal,
-  octahedron,
-  plate,
-  type Solid,
-  tetrahedron,
-} from "./solids.ts";
 
-/** Which way a round turns what it hits, as the turret sees the spot. */
-export type Spin = "ccw" | "cw";
+/** The six keys: four ways to roll the solid, and two to twist it flat. */
+export type Op = "left" | "right" | "up" | "down" | "ccw" | "cw";
 
-export const SPINS: readonly Spin[] = ["ccw", "cw"];
+/** In the order the pad lays them out: `↺ ↑ ↻` over `← ↓ →`. */
+export const OPS: readonly Op[] = ["ccw", "up", "cw", "left", "down", "right"];
 
-/** Every kind of enemy there is. */
-export type SpeciesId = "D3" | "D4" | "A4" | "S4" | "O" | "A5";
+export type CourseId = "D4" | "A4" | "S4";
 
-/** What is at a spot: the middle of a face, a corner, or the middle of an edge. */
-export type SpotKind = "face" | "vertex" | "edge";
+/** The courses, easiest first. */
+export const COURSE_IDS: readonly CourseId[] = ["D4", "A4", "S4"];
 
-/** A place on the solid where an axis comes out, and so a place a round can land. */
-export interface Spot {
-  kind: SpotKind;
-  /** From the middle out through the spot, in the home pose. */
-  dir: Vec3;
-  /** The spot itself, on the surface, in the home pose (circumradius 1). */
-  point: Vec3;
-  /** How many steps round this axis make a full turn. */
-  fold: number;
+/** One face of a solid. */
+export interface Face {
+  /** Its corners, counter-clockwise seen from outside, in the resting pose. */
+  points: readonly Vec3[];
+  normal: Vec3;
+  /** Which of the course's colours it is painted, or `null` for the tile's plain edge. */
+  color: number | null;
 }
 
-/** One kind of enemy: a solid, and the group its rotations form. */
-export interface Species {
-  id: SpeciesId;
+/** A turn, as an axis on the screen and an angle — kept apart so it can be animated. */
+export interface Turn {
+  axis: Vec3;
+  angle: number;
+}
+
+/** One course. */
+export interface Course {
+  id: CourseId;
   /** The group's name as it is written — `D₄`. */
-  label: string;
+  group: string;
   /** What the solid is called. */
   shape: string;
-  solid: Solid;
-  /** How many elements the group has. */
-  order: number;
-  /** The elements, as rotations. Element 0 is `e`. */
+  faces: readonly Face[];
+  turns: Readonly<Record<Op, Turn>>;
+  /** The elements, as rotations. Element 0 is `e`, the resting pose. */
   elements: readonly Quat[];
-  /** Every place a round can land, whether or not it faces the turret right now. */
-  spots: readonly Spot[];
-  /** `next[spin][spot][i]`: the element a round takes element `i` to. */
-  next: Readonly<Record<Spin, readonly (readonly number[])[]>>;
-  /** Fewest shots from each element back to `e`. */
-  depth: readonly number[];
+  /** `next[op][g]`: the pose that `op` takes pose `g` to. */
+  next: Readonly<Record<Op, readonly number[]>>;
+  /** `distance[g][h]`: the fewest presses from pose `g` to pose `h`. */
+  distance: readonly (readonly number[])[];
   /** The largest of those. */
   diameter: number;
 }
 
-/**
- * Roughly where the camera is, seen from an enemy: towards the turret and above it. Used only to
- * prefer, of two equally good shots, the one the player can see.
- */
-export const FACING: Vec3 = normalize([0, 0.6, 0.8]);
+const TAU = Math.PI * 2;
+const X: Vec3 = [1, 0, 0];
+const Y: Vec3 = [0, 1, 0];
+const Z: Vec3 = [0, 0, 1];
 
-/**
- * Closes a solid's rotations, then finds its axes and the spots where they come out.
- *
- * @param id The group's code
- * @param label Its written name
- * @param shape What the solid is called
- * @param solid The body
- */
-function species(
-  id: SpeciesId,
-  label: string,
-  shape: string,
-  solid: Solid,
-): Species {
-  // The elements: everything a twist about the front and the solid's half turn generate. Any pair
-  // of generators would do; these two are known to reach the whole group of each solid.
-  const generators = [
-    axisAngle([0, 0, 1], (2 * Math.PI) / solid.sides),
-    axisAngle(solid.flipAxis, Math.PI),
-  ];
-  const elements: Quat[] = [IDENTITY];
-  for (let i = 0; i < elements.length; i++) {
-    for (const g of generators) {
-      const q = mul(g, elements[i]);
-      if (!elements.some((e) => sameRotation(e, q))) elements.push(q);
-    }
-    if (elements.length > 120) {
-      throw new Error(`${id}: the rotations do not close up`);
-    }
-  }
-  const find = (q: Quat): number => {
-    const i = elements.findIndex((e) => sameRotation(e, q));
-    if (i === -1) throw new Error(`${id}: a shot left the group`);
-    return i;
+/** A convex face from its corners, turned to go counter-clockwise from outside. */
+function face(points: readonly Vec3[], color: number | null): Face {
+  const n = normalize(
+    cross(sub(points[1], points[0]), sub(points[2], points[1])),
+  );
+  // The solids are all centred on the origin, so outwards is away from it.
+  return dot(n, points[0]) > 0 ? { points, normal: n, color } : {
+    points: [...points].reverse(),
+    normal: [-n[0], -n[1], -n[2]],
+    color,
   };
+}
 
-  // The axes: one per line, with how many elements turn about it.
-  const lines: { dir: Vec3; count: number }[] = [];
-  for (const q of elements.slice(1)) {
-    const { axis } = axisOf(q);
-    const line = lines.find((l) => Math.abs(dot(l.dir, axis)) > 1 - 1e-6);
-    if (line) line.count += 1;
-    else lines.push({ dir: axis, count: 1 });
+/** The square tile: a front, a back, and a plain edge. */
+function tile(): Face[] {
+  const a = 0.78;
+  const t = 0.13;
+  const ring: readonly (readonly [number, number])[] = [
+    [-a, -a],
+    [a, -a],
+    [a, a],
+    [-a, a],
+  ];
+  return [
+    face(ring.map(([x, y]): Vec3 => [x, y, t]), 0),
+    face(ring.map(([x, y]): Vec3 => [x, y, -t]), 1),
+    ...ring.map(([x, y], i) => {
+      const [u, v] = ring[(i + 1) % 4];
+      return face([[x, y, -t], [u, v, -t], [u, v, t], [x, y, t]], null);
+    }),
+  ];
+}
+
+/** The tetrahedron's corners: one at the viewer, then the top, the lower left, the lower right. */
+const CORNERS: readonly Vec3[] = [
+  [0, 0, 1],
+  [0, (2 * Math.SQRT2) / 3, -1 / 3],
+  [-Math.sqrt(2 / 3), -Math.SQRT2 / 3, -1 / 3],
+  [Math.sqrt(2 / 3), -Math.SQRT2 / 3, -1 / 3],
+];
+
+/** The tetrahedron. Face `i` is the one without corner `i`. */
+function tetrahedron(): Face[] {
+  return CORNERS.map((_, i) => face(CORNERS.filter((_, j) => j !== i), i));
+}
+
+/** The cube: front, back, top, bottom, right, left. */
+function cube(): Face[] {
+  const a = 0.62;
+  const side = (n: Vec3, u: Vec3, color: number): Face => {
+    const v = cross(n, u);
+    const at = (s: number, t: number): Vec3 => [
+      a * (n[0] + s * u[0] + t * v[0]),
+      a * (n[1] + s * u[1] + t * v[1]),
+      a * (n[2] + s * u[2] + t * v[2]),
+    ];
+    return face([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], color);
+  };
+  return [
+    side(Z, X, 0),
+    side([0, 0, -1], X, 1),
+    side(Y, X, 2),
+    side([0, -1, 0], X, 3),
+    side(X, Y, 4),
+    side([-1, 0, 0], Y, 5),
+  ];
+}
+
+/** Half a turn about the middle of the edge between the front corner and another. */
+function swap(corner: number): Vec3 {
+  const [a, b] = [CORNERS[0], CORNERS[corner]];
+  return normalize([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
+}
+
+/**
+ * Closes a course's operators into a group, and tabulates it.
+ *
+ * @param id The course's code
+ * @param group The group's written name
+ * @param shape What the solid is called
+ * @param faces The solid, in its resting pose
+ * @param turns What each key does to it
+ */
+function course(
+  id: CourseId,
+  group: string,
+  shape: string,
+  faces: readonly Face[],
+  turns: Readonly<Record<Op, Turn>>,
+): Course {
+  const step = (op: Op) => axisAngle(turns[op].axis, turns[op].angle);
+  const elements: Quat[] = [IDENTITY];
+  const find = (q: Quat) => elements.findIndex((e) => sameRotation(e, q));
+
+  // Everything the keys reach from rest. It closes because the solid has finitely many poses; if a
+  // turn were not one of the solid's own, it would run away, and that is a mistake to hear about.
+  for (let i = 0; i < elements.length; i++) {
+    for (const op of OPS) {
+      const q = mul(step(op), elements[i]);
+      if (find(q) === -1) elements.push(q);
+    }
+    if (elements.length > 60) throw new Error(`${id}: the turns do not close`);
   }
 
-  // Both ends of every axis are spots.
-  const planes = solid.faces.map((face) => {
-    const n = faceNormal(solid.vertices, face);
-    return { n, h: dot(n, faceCentre(solid.vertices, face)) };
-  });
-  const spots: Spot[] = lines.flatMap(({ dir, count }) =>
-    [dir, scale(dir, -1)].map((d) => surface(planes, d, count + 1))
-  ).map((spot) => solid.kind === "plate" ? asPlate(spot) : spot);
+  const next = Object.fromEntries(
+    OPS.map((op) => [op, elements.map((g) => find(mul(step(op), g)))]),
+  ) as Record<Op, number[]>;
 
-  const next: Record<Spin, number[][]> = { ccw: [], cw: [] };
-  for (const spin of SPINS) {
-    next[spin] = spots.map((spot) => {
-      const step = axisAngle(
-        spot.dir,
-        ((spin === "ccw" ? 1 : -1) * 2 * Math.PI) / spot.fold,
-      );
-      return elements.map((q) => find(mul(q, step)));
-    });
-  }
-
-  // Distances home, breadth first. Each spot's two rounds are each other's inverse, so distance
-  // from `e` and distance to `e` are the same thing.
-  const depth = elements.map(() => -1);
-  depth[0] = 0;
-  const queue = [0];
-  while (queue.length > 0) {
-    const i = queue.shift()!;
-    for (const spin of SPINS) {
-      for (const row of next[spin]) {
-        const j = row[i];
-        if (depth[j] === -1) {
-          depth[j] = depth[i] + 1;
-          queue.push(j);
+  // Breadth first from every pose. The keys act on the left, so the word from `g` to `h` is the
+  // word from `e` to `h · g⁻¹`: one table would do, but the full one is at most 24 by 24.
+  const distance = elements.map((_, start) => {
+    const row = elements.map(() => -1);
+    row[start] = 0;
+    const queue = [start];
+    for (const g of queue) {
+      for (const op of OPS) {
+        const h = next[op][g];
+        if (row[h] === -1) {
+          row[h] = row[g] + 1;
+          queue.push(h);
         }
       }
     }
-  }
+    return row;
+  });
 
   return {
     id,
-    label,
+    group,
     shape,
-    solid,
-    order: elements.length,
+    faces,
+    turns,
     elements,
-    spots,
     next,
-    depth,
-    diameter: Math.max(...depth),
+    distance,
+    diameter: Math.max(...distance[0]),
   };
 }
 
-/** Where a ray from the middle leaves a convex solid, and what it leaves through. */
-function surface(
-  planes: readonly { n: Vec3; h: number }[],
-  dir: Vec3,
-  fold: number,
-): Spot {
-  let t = Infinity;
-  for (const { n, h } of planes) {
-    const c = dot(n, dir);
-    if (c > 1e-9) t = Math.min(t, h / c);
-  }
-  const through = planes.filter(({ n, h }) => {
-    const c = dot(n, dir);
-    return c > 1e-9 && Math.abs(h / c - t) < 1e-6;
-  }).length;
-  return {
-    kind: through === 1 ? "face" : through === 2 ? "edge" : "vertex",
-    dir,
-    point: scale(dir, t),
-    fold,
-  };
-}
+const flat = (steps: number): Pick<Record<Op, Turn>, "ccw" | "cw"> => ({
+  ccw: { axis: Z, angle: TAU / steps },
+  cw: { axis: Z, angle: -TAU / steps },
+});
 
-/**
- * A spot on a plate, named as the player sees the plate: a polygon, not a thin prism. The prism's
- * side edges are the polygon's corners, and its side faces are the polygon's sides.
- */
-function asPlate(spot: Spot): Spot {
-  if (spot.kind === "edge") return { ...spot, kind: "vertex" };
-  if (spot.kind === "face" && Math.abs(spot.dir[2]) < 0.5) {
-    return { ...spot, kind: "edge" };
-  }
-  return spot;
-}
-
-/** The six kinds, built once. */
-export const SPECIES: Readonly<Record<SpeciesId, Species>> = {
-  D3: species("D3", "D₃", "正三角形の板", plate(3)),
-  D4: species("D4", "D₄", "正方形の板", plate(4)),
-  A4: species("A4", "A₄", "正四面体", tetrahedron()),
-  S4: species("S4", "S₄", "立方体", cube()),
-  O: species("O", "S₄", "正八面体", octahedron()),
-  A5: species("A5", "A₅", "正十二面体", dodecahedron()),
+/** The three courses, built once. */
+export const COURSES: Readonly<Record<CourseId, Course>> = {
+  D4: course("D4", "D₄", "四角", tile(), {
+    left: { axis: Y, angle: -Math.PI },
+    right: { axis: Y, angle: Math.PI },
+    up: { axis: X, angle: -Math.PI },
+    down: { axis: X, angle: Math.PI },
+    ...flat(4),
+  }),
+  A4: course("A4", "A₄", "三角すい", tetrahedron(), {
+    left: { axis: swap(2), angle: Math.PI },
+    right: { axis: swap(3), angle: -Math.PI },
+    up: { axis: swap(1), angle: Math.PI },
+    down: { axis: swap(1), angle: -Math.PI },
+    ...flat(3),
+  }),
+  S4: course("S4", "S₄", "さいころ", cube(), {
+    left: { axis: Y, angle: -TAU / 4 },
+    right: { axis: Y, angle: TAU / 4 },
+    up: { axis: X, angle: -TAU / 4 },
+    down: { axis: X, angle: TAU / 4 },
+    ...flat(4),
+  }),
 };
 
 /**
- * A rotation's axis, and how far it turns about it — at most half a turn, the axis chosen to match.
+ * Where a word leads.
  *
- * @param q A unit quaternion
+ * @param c The course
+ * @param from The pose it starts in
+ * @param word The operators, first pressed first
+ * @returns The pose it ends in
  */
-export function axisOf(q: Quat): { axis: Vec3; angle: number } {
-  const [x, y, z, w] = q[3] < 0 ? [-q[0], -q[1], -q[2], -q[3]] : q;
-  const s = Math.hypot(x, y, z);
-  if (s < 1e-9) return { axis: [0, 0, 1], angle: 0 };
-  return {
-    axis: [x / s, y / s, z / s],
-    angle: 2 * Math.atan2(s, Math.min(1, w)),
-  };
+export function run(c: Course, from: number, word: readonly Op[]): number {
+  return word.reduce((g, op) => c.next[op][g], from);
 }
 
 /**
- * Where a spot is now: its direction out of the enemy, in the enemy's frame — `+Z` towards the
- * turret, `+Y` up.
+ * An operator that goes the shortest way from one pose to another.
  *
- * @param s The kind of enemy
- * @param state Its element
- * @param spot Which spot
+ * @param c The course
+ * @param from The pose now
+ * @param to The pose wanted
+ * @returns The first press of a shortest word, or `null` when already there
  */
-export function spotDir(s: Species, state: number, spot: number): Vec3 {
-  return rotate(s.elements[state], s.spots[spot].dir);
+export function towards(c: Course, from: number, to: number): Op | null {
+  const left = c.distance[from][to];
+  if (left === 0) return null;
+  return OPS.find((op) => c.distance[c.next[op][from]][to] === left - 1) ??
+    null;
 }
 
 /**
- * Whether a round from the turret can reach a spot: it has to be on the turret's half of the
- * enemy. The rim of that half counts, so that a plate side-on can still be turned over.
+ * How many presses it takes to do an operator until nothing has changed: its order.
  *
- * @param s The kind of enemy
- * @param state Its element
- * @param spot Which spot
+ * @param c The course
+ * @param op The operator
  */
-export function reachable(s: Species, state: number, spot: number): boolean {
-  return spotDir(s, state, spot)[2] > -1e-6;
-}
-
-/** One shot: a spot, a way round, and how many times in a row it has to go in. */
-export interface Answer {
-  spot: number;
-  spin: Spin;
-  times: number;
+export function orderOf(c: Course, op: Op): number {
+  let g = c.next[op][0];
+  let n = 1;
+  while (g !== 0) {
+    g = c.next[op][g];
+    n += 1;
+  }
+  return n;
 }
 
 /**
- * The shot to make next, for the hint.
+ * The element that carries one pose to another, whatever word spells it: `h · g⁻¹`.
  *
- * Of the shots that bring the enemy a step closer to home, the one about the enemy's own axis if
- * there is one — then the same round at the same spot finishes the job, and the hint teaches the
- * inverse rather than a trick — and otherwise the one the camera sees best.
- *
- * @param s The kind of enemy
- * @param state Its element, not `e`
+ * @param c The course
+ * @param g The pose it starts from
+ * @param h The pose it ends in
+ * @returns An index into `c.elements`
  */
-export function answer(s: Species, state: number): Answer | null {
-  if (state === 0) return null;
-  const own = axisOf(s.elements[state]).axis;
-  let best: Answer | null = null;
-  let bestScore = -Infinity;
-  s.spots.forEach((_, spot) => {
-    if (!reachable(s, state, spot)) return;
-    const d = spotDir(s, state, spot);
-    const along = Math.abs(dot(d, own)) > 1 - 1e-6;
-    for (const spin of SPINS) {
-      if (s.depth[s.next[spin][spot][state]] !== s.depth[state] - 1) continue;
-      const score = (along ? 10 : 0) + dot(d, FACING);
-      if (score > bestScore) {
-        bestScore = score;
-        best = { spot, spin, times: along ? s.depth[state] : 1 };
-      }
-    }
-  });
-  return best;
+export function difference(c: Course, g: number, h: number): number {
+  const q = mul(c.elements[h], conjugate(c.elements[g]));
+  return c.elements.findIndex((e) => sameRotation(e, q));
 }
-
-/**
- * The elements of a group that are exactly `d` shots from home.
- *
- * @param s The kind of enemy
- * @param d A distance, clamped to what the group has
- */
-export function atDepth(s: Species, d: number): number[] {
-  const want = Math.max(1, Math.min(d, s.diameter));
-  return s.depth.flatMap((x, i) => (x === want ? [i] : []));
-}
-
-/** What a spot is called, in the HUD. */
-export const SPOT_NAMES: Readonly<Record<SpotKind, string>> = {
-  face: "面",
-  vertex: "頂点",
-  edge: "辺",
-};

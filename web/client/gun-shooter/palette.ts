@@ -1,73 +1,37 @@
 /**
- * 群シューター's colours: the rounds, the enemies, the night they come out of.
+ * 群シューター's colours: a two-tone poster, printed in a handful of flat inks.
  *
- * The enemies are matte and lit like objects, so their faces and the `e` on one of them read at a
- * glance; only the effects — tracers, sparks, blasts — are bright enough to glow. The two rounds
- * get two hues far apart, since a player has to tell a ↺ tracer from a ↻ one out of the corner of
- * an eye.
+ * The solids are told apart by colour alone, so the inks are chosen to stay apart from each other
+ * on every ground the field takes, and the solids always sit on a plate of the same paper. Shade is
+ * printed as dots over the ink rather than by darkening it: a face is the same colour whichever way
+ * it looks, which is what makes two solids in the same pose look the same.
  */
 
-import type { SpeciesId, Spin } from "./groups.ts";
+export const PAPER = "#f6ecd8";
+export const INK = "#1c1930";
+export const RED = "#e5402b";
+export const BLUE = "#2454c7";
+export const YELLOW = "#f7b52b";
+export const GREEN = "#17956f";
+export const PINK = "#f49ab6";
+export const WHITE = "#fffdf7";
 
-/** The document behind the canvas, and the fog the enemies come out of. */
-export const NIGHT = "#07030f";
+/** What each course's faces are painted, by `Face.color`. */
+export const FACE_INKS = {
+  D4: [RED, BLUE],
+  A4: [RED, YELLOW, GREEN, BLUE],
+  S4: [RED, BLUE, YELLOW, GREEN, WHITE, PINK],
+} as const;
 
-/** Each round's colour: tracer, sparks, button. */
-export const SHOT_COLORS: Readonly<Record<Spin, string>> = {
-  ccw: "#ff4fd8",
-  cw: "#29e7ff",
-};
+/** The mark printed on a face of each ink, dark on the light ones and light on the dark. */
+export function markInk(ink: string): string {
+  return ink === YELLOW || ink === PINK || ink === WHITE ? INK : WHITE;
+}
 
-/** How each round is written on its button and in the hint. */
-export const SHOT_GLYPHS: Readonly<Record<Spin, string>> = {
-  ccw: "↺",
-  cw: "↻",
-};
-
-/** How each round is called. */
-export const SHOT_NAMES: Readonly<Record<Spin, string>> = {
-  ccw: "左回し",
-  cw: "右回し",
-};
-
-/** The `e` face, and the e砲 that finishes what it starts. */
-export const GOLD = "#ffd23f";
-
-/** Each enemy's own colour: its outline, its name in the HUD. */
-export const SPECIES_COLORS: Readonly<Record<SpeciesId, string>> = {
-  D3: "#29e7ff",
-  D4: "#a3ff3c",
-  A4: "#ff4fd8",
-  S4: "#ff8a3d",
-  O: "#4fa8ff",
-  A5: "#b58cff",
-};
-
-/**
- * The faces that are not the `e` face, in turn: soft and mid-dark, so the white `e` face is the
- * brightest thing on every enemy.
- */
-export const FACE_COLORS: readonly string[] = [
-  "#4a6fa5",
-  "#a5566f",
-  "#3f8f86",
-  "#7a5ea8",
-  "#b0773f",
-  "#5a8f48",
-  "#a84848",
-  "#3f86a8",
-  "#9a5a9a",
-  "#7f8f3f",
-  "#5a5fa8",
-  "#a85a6a",
+/** The field's ground and the ink its lines are drawn in, for each step of the chain's ×. */
+export const GROUNDS: readonly { ground: string; line: string }[] = [
+  { ground: "#e9dcc0", line: "#d3c29d" },
+  { ground: "#f3c75d", line: "#e0ac34" },
+  { ground: "#ee7157", line: "#d95138" },
+  { ground: "#242046", line: "#3a3470" },
 ];
-
-/** The `e` face: white, with the letter in ink. */
-export const E_FACE = "#fbf8ef";
-export const E_INK = "#141018";
-
-/** A hurt. */
-export const DANGER = "#ff2e4d";
-
-/** Text on the HUD. */
-export const INK = { text: "#f4f1ff", muted: "#a59cc9" } as const;

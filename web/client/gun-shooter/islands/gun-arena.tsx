@@ -1,785 +1,692 @@
 /**
- * 群シューター's screen: the 3D arena, and everything printed over it.
+ * 群シューター's screen: the field, the pad under it, and what is printed over it between rounds.
  *
- * The arena itself is not this island's to draw. It renders one box, keeps it (`data-rmx-preserve-dom`)
- * and, once it is in a browser, hands it to `engine.ts` — loaded then and only then, so three.js is
- * never part of the page's first download, and never loaded on the server at all.
+ * The field is not this island's to draw. It renders one box, keeps it (`data-rmx-preserve-dom`)
+ * and hands it to `engine.ts`, which draws every frame and every number of a round. What is here is
+ * what is pressed or read at leisure: the title with its three courses, the six keys, the pause, and
+ * the result. It redraws when the game changes phase and at nothing smaller, so a round costs the
+ * component tree nothing.
  *
- * What this island does draw is the HUD, from `game`: the score and lives across the top, what
- * the aim is on — the enemy at the front of the lane, its group, how far from home, and the spot
- * the joystick is on — the buttons that fire, and the cards between rounds. It redraws when the game says
- * something changed — a shot, a kill, a new aim — and not every frame; the engine's own overlay
- * does the per-frame work.
+ * What takes room from the field says so with `data-pad`; the engine lays the field out in the rest.
  */
 
 import { clientEntry, css, type Handle, on, ref } from "@remix-run/ui";
 
 import { refuseZoomGestures } from "../../gestures.ts";
-import { CANNON_COOLDOWN, game, MAX_LIFE } from "../game.ts";
-import { type Spin, SPINS, SPOT_NAMES } from "../groups.ts";
+import { type Engine, start } from "../engine.ts";
+import { game, rankOf } from "../game.ts";
 import {
-  DANGER,
-  GOLD,
-  INK,
-  NIGHT,
-  SHOT_COLORS,
-  SHOT_GLYPHS,
-  SHOT_NAMES,
-  SPECIES_COLORS,
-} from "../palette.ts";
+  type Course,
+  COURSE_IDS,
+  type CourseId,
+  COURSES,
+  type Op,
+  OPS,
+} from "../groups.ts";
+import { LOGO, numberPath, numberWidth, WEIGHT } from "../lettering.ts";
+import { OP_PATHS } from "../op-icon.ts";
+import { BLUE, INK, PAPER, RED, WHITE, YELLOW } from "../palette.ts";
+import { outlineWidth, panels } from "../solid.ts";
 import { sound } from "../sound.ts";
 
-/** How long the banner for a new wave stays up. */
-const BANNER_MS = 2400;
+/** How each course is introduced. */
+const LEVELS: Readonly<Record<CourseId, string>> = {
+  D4: "やさしい",
+  A4: "ふつう",
+  S4: "むずかしい",
+};
+
+/** What each key is called, for whoever hears the screen rather than sees it. */
+const OP_NAMES: Readonly<Record<Op, string>> = {
+  left: "左へ回す",
+  right: "右へ回す",
+  up: "上へ回す",
+  down: "下へ回す",
+  ccw: "左にひねる",
+  cw: "右にひねる",
+};
+
+/** The letter each key answers to, beside the arrows. */
+const LETTERS: Readonly<Record<Op, string>> = {
+  ccw: "Q",
+  up: "W",
+  cw: "E",
+  left: "A",
+  down: "S",
+  right: "D",
+};
+
+/** How long the field has to itself after time is called, before the result covers it. */
+const RESULT_AFTER = 1300;
 
 export const GunArena = clientEntry(
   import.meta.url,
   function GunArena(handle: Handle) {
-    let host: HTMLElement | null = null;
-    let stop: (() => void) | null = null;
-    let starting = false;
-    let failed = false;
-    let banner: { wave: number; until: number } | null = null;
-    let lastWave = -1;
-    let cannonShots = 0;
-    let wasReady = true;
+    let root: HTMLElement | null = null;
+    let engine: Engine | null = null;
+    let settled = false;
 
     const unsubscribe = game.subscribe(() => {
-      if (game.phase === "playing" && game.wave !== lastWave) {
-        lastWave = game.wave;
-        banner = { wave: game.wave, until: Date.now() + BANNER_MS };
-        setTimeout(() => handle.update(), BANNER_MS + 20);
+      settled = false;
+      if (game.phase === "over") {
+        setTimeout(() => {
+          if (game.phase !== "over" || handle.signal.aborted) return;
+          settled = true;
+          handle.update();
+        }, RESULT_AFTER);
       }
-      const ready = game.cannonCooldown <= 0;
-      if (wasReady && !ready) cannonShots += 1;
-      wasReady = ready;
       handle.update();
     });
     handle.signal.addEventListener("abort", () => {
       unsubscribe();
-      stop?.();
-      stop = null;
+      engine?.stop();
+      engine = null;
     }, { once: true });
 
     function attach(node: Element | null): void {
-      if (node === null) {
-        stop?.();
-        stop = null;
-        return;
-      }
-      if (host === node) return;
-      host = node as HTMLElement;
-      refuseZoomGestures(node, handle.signal);
-      if (starting) return;
-      starting = true;
-      import("../engine.ts")
-        .then((engine) => {
-          if (handle.signal.aborted || host === null) return;
-          stop = engine.start(host);
-        })
-        .catch((error) => {
-          console.error(error);
-          failed = true;
-          handle.update();
-        });
+      if (node === null || engine !== null) return;
+      const host = node as HTMLElement;
+      root = host.parentElement!;
+      refuseZoomGestures(host, handle.signal);
+      engine = start(host, root, handle.signal);
+      // The best scores live in the browser, so the server could not have written them.
+      handle.update();
     }
 
-    /** Starts (or restarts, or resumes) a run. */
-    function launch(): void {
+    function begin(id: CourseId): void {
       sound.unlock();
-      if (game.phase === "paused") game.resume();
-      else game.start();
+      game.start(id);
     }
 
-    function press(command: Spin | "cannon") {
-      return on<HTMLElement>("pointerdown", (event) => {
-        event.preventDefault();
-        sound.unlock();
-        game.command(command);
-      });
-    }
+    const key = (op: Op) => (
+      <button
+        key={op}
+        type="button"
+        data-op={op}
+        aria-label={OP_NAMES[op]}
+        mix={[
+          keyStyle,
+          on<HTMLElement>("pointerdown", (event) => {
+            // Before the click, and without taking the focus or starting a gesture.
+            event.preventDefault();
+            engine?.press(op);
+          }),
+          on<HTMLElement>("click", (event) => {
+            // Only a press that had no pointer: Enter, or a screen reader's own click.
+            if ((event as unknown as MouseEvent).detail === 0) {
+              engine?.press(op);
+            }
+          }),
+        ]}
+      >
+        <svg viewBox="-1.05 -1.05 2.1 2.1" aria-hidden="true" mix={signStyle}>
+          <path
+            d={OP_PATHS[op]}
+            fill={op === "cw" || op === "ccw" ? RED : BLUE}
+            stroke={INK}
+            stroke-width="0.12"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <kbd mix={letterStyle}>{LETTERS[op]}</kbd>
+      </button>
+    );
 
     return () => {
-      const aim = game.aim;
-      const enemy = aim?.enemy ?? null;
-      const spot = aim !== null ? enemy!.species.spots[aim.spot] : null;
-      const hint = enemy !== null ? game.hintFor(enemy) : null;
-      const left = enemy !== null ? enemy.species.depth[enemy.state] : 0;
-      const playing = game.phase === "playing";
-      const ready = game.cannonCooldown <= 0;
-      const showBanner = playing && banner !== null &&
-        Date.now() < banner.until;
-      const suggested = (spin: Spin): boolean =>
-        hint !== null && aim !== null && hint.spot === aim.spot &&
-        hint.spin === spin;
-
+      const { phase } = game;
       return (
         <div mix={rootStyle}>
           <div
             mix={[stageStyle, ref(attach)]}
             data-rmx-preserve-dom
-            aria-label="群シューターの戦場"
+            aria-label="群シューターの盤面"
             role="img"
           >
             {
               /*
-              One fixed child, and it matters. A box whose rendered children are none gets emptied
-              wholesale (`textContent = ""`) every time the island redraws, which would take the
-              engine's canvas with it; a box with one child is diffed child by child, and the
-              canvas the engine appended after it is left alone.
+              One fixed child, and it matters: a box whose rendered children are none is emptied
+              every time the island redraws, which would take the engine's canvas with it.
             */
             }
             <span hidden />
           </div>
 
-          {failed
-            ? (
-              <p mix={failStyle}>
-                3D の描画を始められませんでした。WebGL
-                に対応したブラウザで開いてください。
-              </p>
-            )
-            : null}
-
-          {/* The top bar: lives, score, wave. */}
-          <div mix={topStyle}>
-            <div mix={livesStyle} aria-label={`残り ${game.life}`}>
-              {Array.from(
-                { length: MAX_LIFE },
-                (_, i) => (
-                  <span
-                    key={i}
-                    mix={i < game.life ? heartStyle : heartLostStyle}
-                  >
-                    ◆
-                  </span>
-                ),
-              )}
-            </div>
-            <div mix={scoreStyle}>
-              <span mix={scoreLabelStyle}>SCORE</span>
-              <span mix={scoreValueStyle}>{game.score.toLocaleString()}</span>
-            </div>
-            <div mix={waveStyle}>
-              <span>WAVE {game.wave + 1}</span>
-              <span mix={waveTitleStyle}>{game.waveTitle}</span>
-            </div>
-            <button
-              type="button"
-              mix={[
-                muteStyle,
-                on("click", () => {
-                  sound.toggle();
-                  handle.update();
-                }),
-              ]}
-              aria-label={sound.muted ? "音を出す" : "音を消す"}
-            >
-              {sound.muted ? "🔇" : "🔊"}
-            </button>
-          </div>
-
-          {playing && game.combo >= 2
-            ? (
-              <div mix={comboStyle} key={`combo-${game.combo}`}>
-                {game.combo} COMBO ×{Math.min(game.combo, 10)}
+          {phase === "title"
+            ? title(engine, begin)
+            : (
+              <div mix={padStyle} data-pad="bottom">
+                {OPS.map(key)}
               </div>
-            )
-            : null}
+            )}
 
-          {/* What the aim is on: the enemy, how far from home, and the spot a round would hit. */}
-          {playing && enemy !== null && spot !== null
+          {phase === "ready" || phase === "playing"
             ? (
-              <div mix={targetStyle}>
-                <div mix={targetHeadStyle}>
-                  <span
-                    mix={targetNameStyle}
-                    style={{ color: SPECIES_COLORS[enemy.species.id] }}
-                  >
-                    {enemy.species.label}
-                  </span>
-                  <span mix={targetShapeStyle}>
-                    {enemy.species.shape}・位数 {enemy.species.order}
-                    {enemy.boss ? `・のこり ${enemy.lives} 回` : ""}
-                  </span>
-                  <span
-                    mix={leftStyle}
-                    key={`left-${enemy.id}-${left}`}
-                    style={{ color: left === 0 ? GOLD : INK.text }}
-                  >
-                    {left === 0 ? "e" : `あと ${left} 発`}
-                  </span>
-                </div>
-                {left === 0
-                  ? (
-                    <div mix={[stateStyle, homeStyle]}>
-                      e に戻った！ e砲 で撃て
-                    </div>
-                  )
-                  : (
-                    <div mix={stateStyle}>
-                      <b>{SPOT_NAMES[spot.kind]}</b>を通る軸で{" "}
-                      <b>{360 / spot.fold}°</b>
-                      <span mix={mutedStyle}>
-                        （{spot.fold} 回で 1 周・位数 {spot.fold}）
-                      </span>
-                    </div>
-                  )}
-                {left !== 0 && game.hintLevel === 2
-                  ? (
-                    <div mix={hintStyle}>
-                      光る輪を、その向きの弾で撃て
-                    </div>
-                  )
-                  : left !== 0 && game.hintLevel === 1
-                  ? (
-                    <div mix={hintStyle}>
-                      白い線がこの敵の回転軸。同じ軸で逆に回せば e
-                    </div>
-                  )
-                  : null}
-              </div>
-            )
-            : null}
-
-          {/* The weapons: the buttons a phone fires with, and a key legend with a mouse. */}
-          {playing
-            ? (
-              <div mix={weaponsStyle}>
-                {SPINS.map((spin) => (
-                  <button
-                    key={spin}
-                    type="button"
-                    mix={[
-                      shotButtonStyle,
-                      suggested(spin) ? suggestedStyle : null,
-                      press(spin),
-                    ]}
-                    aria-label={SHOT_NAMES[spin]}
-                    style={{ color: SHOT_COLORS[spin] }}
-                  >
-                    <span mix={glyphStyle}>{SHOT_GLYPHS[spin]}</span>
-                    <span mix={shotNameStyle}>{SHOT_NAMES[spin]}</span>
-                    <kbd mix={kbdStyle}>{spin === "ccw" ? "J" : "K"}</kbd>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  mix={[
-                    cannonStyle,
-                    ready ? cannonReadyStyle : null,
-                    press("cannon"),
-                  ]}
-                  aria-label="e砲"
-                >
-                  <span
-                    key={`charge-${cannonShots}`}
-                    mix={chargeStyle}
-                    style={{ animationDuration: `${CANNON_COOLDOWN}s` }}
+              <button
+                type="button"
+                aria-label={phase === "ready" ? "コース選びに戻る" : "一時停止"}
+                mix={[
+                  cornerStyle,
+                  on(
+                    "click",
+                    () => phase === "ready" ? game.leave() : game.pause(),
+                  ),
+                ]}
+              >
+                <svg viewBox="0 0 10 10" aria-hidden="true" mix={cornerSign}>
+                  <path
+                    d={phase === "ready" ? "M7 1 L3 5 L7 9" : "M3 1V9M7 1V9"}
+                    fill="none"
+                    stroke={INK}
+                    stroke-width="2"
                   />
-                  <span mix={cannonLabelStyle}>e砲</span>
-                  <kbd mix={kbdStyle}>L・Space</kbd>
-                </button>
-              </div>
+                </svg>
+              </button>
             )
             : null}
 
-          {showBanner && banner !== null
+          {phase === "paused"
             ? (
-              <div mix={bannerStyle} key={`banner-${banner.wave}`}>
-                <div mix={bannerWaveStyle}>
-                  {game.waveTitle.startsWith("A₅")
-                    ? "⚠ WARNING ⚠"
-                    : `WAVE ${banner.wave + 1}`}
+              <div mix={coverStyle}>
+                <div mix={sheetStyle}>
+                  <h2 mix={sheetTitleStyle}>ひとやすみ</h2>
+                  <div mix={choicesStyle}>
+                    <button
+                      type="button"
+                      mix={[
+                        buttonStyle,
+                        mainStyle,
+                        on("click", () => game.resume()),
+                      ]}
+                    >
+                      つづける
+                    </button>
+                    <button
+                      type="button"
+                      mix={[buttonStyle, on("click", () => game.start())]}
+                    >
+                      はじめから
+                    </button>
+                    <button
+                      type="button"
+                      mix={[buttonStyle, on("click", () => game.leave())]}
+                    >
+                      コースをえらぶ
+                    </button>
+                    {soundButton(() => handle.update())}
+                  </div>
                 </div>
-                <div mix={bannerTitleStyle}>{game.waveTitle}</div>
-              </div>
-            )
-            : playing && game.clearing
-            ? (
-              <div mix={bannerStyle} key={`clear-${game.wave}`}>
-                <div mix={bannerWaveStyle}>WAVE {game.wave + 1}</div>
-                <div mix={[bannerTitleStyle, clearTitleStyle]}>CLEAR!</div>
               </div>
             )
             : null}
 
-          {game.phase === "title"
-            ? (
-              <div mix={panelStyle}>
-                <h1 mix={logoStyle}>群シューター</h1>
-                <p mix={leadStyle}>
-                  敵を撃って回し、<b style={{ color: GOLD }}>e</b>{" "}
-                  の面を砲台へ向けて立たせたら{" "}
-                  <b style={{ color: GOLD }}>e砲</b> でとどめ。
-                </p>
-                <ul mix={howStyle}>
-                  <li>
-                    敵は中央のレーンを 1 列でやってくる。撃てるのは<b>
-                      先頭の 1 体
-                    </b>だけ
-                  </li>
-                  <li>
-                    ジョイスティックで先頭の敵の
-                    <b>面の真ん中・頂点・辺の真ん中</b>
-                    を選ぶ。そこを通る軸のまわりに、弾がひとコマ回す
-                  </li>
-                  <li>
-                    弾は {glyph("ccw")} 左回し と {glyph("cw")}{" "}
-                    右回し（砲台から見た向き）。点線の枠が e
-                    の定位置、面の矢印が e の方向
-                  </li>
-                  <li>
-                    どの敵も「ある軸のまわりの回転」。<b>同じ軸で逆に回せば</b>
-                    {" "}
-                    e に戻る。それが逆元
-                  </li>
-                  <li>
-                    e 以外に e砲 を当てると{" "}
-                    <b style={{ color: DANGER }}>反発</b>して、1
-                    回転する間は撃てない
-                  </li>
-                  <li mix={fineOnlyStyle}>
-                    W A S D（またはマウス）で選ぶ・J で ↺ / K で ↻・L か Space
-                    で e砲・Esc で一時停止
-                  </li>
-                  <li mix={coarseOnlyStyle}>
-                    左手のジョイスティックで選ぶ・右手のボタンで撃つ
-                  </li>
-                </ul>
-                <button type="button" mix={[startStyle, on("click", launch)]}>
-                  出撃
-                </button>
-                {game.best > 0
-                  ? (
-                    <p mix={bestStyle}>
-                      ハイスコア {game.best.toLocaleString()}
-                    </p>
-                  )
-                  : null}
-              </div>
-            )
-            : game.phase === "paused"
-            ? (
-              <div mix={panelStyle}>
-                <h2 mix={panelTitleStyle}>一時停止</h2>
-                <button type="button" mix={[startStyle, on("click", launch)]}>
-                  再開
-                </button>
-              </div>
-            )
-            : game.phase === "over"
-            ? (
-              <div mix={panelStyle}>
-                <h2 mix={[panelTitleStyle, overTitleStyle]}>GAME OVER</h2>
-                <dl mix={resultStyle}>
-                  <div>
-                    <dt>スコア</dt>
-                    <dd>{game.score.toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>撃破</dt>
-                    <dd>{game.kills}</dd>
-                  </div>
-                  <div>
-                    <dt>最短撃破</dt>
-                    <dd>{game.perfects}</dd>
-                  </div>
-                  <div>
-                    <dt>最大コンボ</dt>
-                    <dd>{game.maxCombo}</dd>
-                  </div>
-                </dl>
-                <p mix={bestStyle}>
-                  {game.score >= game.best && game.score > 0
-                    ? "ハイスコア更新！"
-                    : `ハイスコア ${game.best.toLocaleString()}`}
-                  ・WAVE {game.wave + 1} まで到達
-                </p>
-                <button type="button" mix={[startStyle, on("click", launch)]}>
-                  もう一度
-                </button>
-              </div>
-            )
-            : null}
+          {phase === "over" && settled ? result() : null}
         </div>
       );
     };
   },
 );
 
-/** A round's glyph, in its colour. */
-function glyph(spin: Spin) {
-  return <b style={{ color: SHOT_COLORS[spin] }}>{SHOT_GLYPHS[spin]}</b>;
+/** The title: the name, one line, and the three courses. The field between them plays itself. */
+function title(engine: Engine | null, begin: (id: CourseId) => void) {
+  return (
+    <>
+      <div mix={bannerStyle} data-pad="top">
+        <h1 mix={nameStyle}>
+          <svg
+            viewBox={LOGO.viewBox}
+            role="img"
+            aria-label="群シューター"
+            mix={logoStyle}
+          >
+            <path
+              d={LOGO.d}
+              fill="none"
+              stroke={INK}
+              stroke-width={LOGO.stroke}
+            />
+          </svg>
+        </h1>
+        <p mix={leadStyle}>敵とおなじ向きに回せ。60 秒、速いほど高得点。</p>
+      </div>
+      <div mix={chooserStyle} data-pad="bottom">
+        {COURSE_IDS.map((id) => {
+          const course = COURSES[id];
+          // Nothing kept is known until the engine is up, which is only ever in a browser.
+          const best = engine === null ? 0 : game.bestOf(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              mix={[
+                courseStyle,
+                on("click", () => begin(id)),
+                on<HTMLElement>("pointerenter", (event) => {
+                  if ((event as PointerEvent).pointerType === "mouse") {
+                    engine?.show(id);
+                  }
+                }),
+              ]}
+            >
+              {picture(course)}
+              <span mix={levelStyle}>{LEVELS[id]}</span>
+              <span mix={shapeStyle}>{course.shape}</span>
+              <span mix={groupStyle}>
+                {best > 0
+                  ? `${rankOf(id, best).name} ${best.toLocaleString("en")}`
+                  : `${course.group}・${course.elements.length} 通り`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/** What the round came to. */
+function result() {
+  const { score, tally, course } = game;
+  const rank = rankOf(course.id, score);
+  const fresh = score > game.best;
+  const pace = tally.ops > 0 ? 60 / tally.ops : 0;
+  return (
+    <div mix={coverStyle}>
+      <div mix={sheetStyle} role="dialog" aria-label="結果">
+        <p mix={smallStyle}>
+          {course.group} {course.shape}
+        </p>
+        <p mix={rankStyle}>{rank.name}</p>
+        <p mix={totalStyle}>
+          {figure(score.toLocaleString("en"), fresh ? RED : INK)}
+          <span mix={hiddenStyle}>{score} 点</span>
+        </p>
+        <p mix={smallStyle}>
+          {fresh
+            ? "自己ベスト更新!"
+            : `自己ベスト ${game.best.toLocaleString("en")}`}
+          {rank.next !== null
+            ? `・${rank.next.name}まであと ${
+              rank.next.short.toLocaleString("en")
+            }`
+            : ""}
+        </p>
+        <dl mix={factsStyle}>
+          <div>
+            <dt>撃破</dt>
+            <dd>{tally.kills}</dd>
+          </div>
+          <div>
+            <dt>最長コンボ</dt>
+            <dd>{tally.longest}</dd>
+          </div>
+          <div>
+            <dt>1 手あたり</dt>
+            <dd>{pace > 0 ? `${pace.toFixed(2)}秒` : "-"}</dd>
+          </div>
+        </dl>
+        {tally.finest !== null
+          ? (
+            <div mix={finestStyle}>
+              <span>会心の合成</span>
+              <span mix={wordStyle}>
+                {tally.finest.word.slice(-6).map((op, i) => (
+                  <svg
+                    key={i}
+                    viewBox="-1.3 -1.3 2.6 2.6"
+                    role="img"
+                    aria-label={OP_NAMES[op]}
+                    style={{
+                      background: op === "cw" || op === "ccw" ? RED : BLUE,
+                    }}
+                  >
+                    <path d={OP_PATHS[op]} fill={WHITE} />
+                  </svg>
+                ))}
+              </span>
+              <b>+{tally.finest.points.toLocaleString("en")}</b>
+            </div>
+          )
+          : null}
+        <div mix={choicesStyle}>
+          <button
+            type="button"
+            mix={[buttonStyle, mainStyle, on("click", () => game.start())]}
+          >
+            もう一回
+          </button>
+          <button
+            type="button"
+            mix={[buttonStyle, on("click", () => game.leave())]}
+          >
+            コースをえらぶ
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function soundButton(changed: () => void) {
+  return (
+    <button
+      type="button"
+      mix={[
+        buttonStyle,
+        on("click", () => {
+          sound.toggle();
+          changed();
+        }),
+      ]}
+    >
+      {sound.muted ? "音を出す" : "音を消す"}
+    </button>
+  );
+}
+
+/** A number in the field's own numerals. */
+function figure(text: string, color: string) {
+  const width = numberWidth(text, 1);
+  return (
+    <svg
+      viewBox={`-0.1 -0.05 ${(width + 0.2).toFixed(2)} 1.2`}
+      aria-hidden="true"
+    >
+      <path
+        d={numberPath(text)}
+        fill="none"
+        stroke={color}
+        stroke-width={WEIGHT}
+      />
+    </svg>
+  );
+}
+
+/** A course's solid at rest, as it is drawn on the field but for the dots. */
+function picture(course: Course) {
+  const outline = (points: readonly (readonly [number, number])[]) =>
+    `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}Z`;
+  return (
+    <svg viewBox="-58 -58 116 116" aria-hidden="true" mix={pictureStyle}>
+      {panels(course, course.elements[0], 0, 0, 46).map((panel, i) => (
+        <g key={i}>
+          <path
+            d={outline(panel.outline)}
+            fill={panel.ink}
+            stroke={INK}
+            stroke-width={outlineWidth(46)}
+            stroke-linejoin="round"
+          />
+          <path
+            d={panel.mark.map(outline).join("")}
+            fill={panel.markInk}
+            fill-rule="evenodd"
+          />
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 // --- styles -----------------------------------------------------------------
 
 const font =
-  '"Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Yu Gothic", system-ui, sans-serif';
+  '"Hiragino Sans", "Noto Sans JP", "BIZ UDPGothic", "Yu Gothic", system-ui, sans-serif';
+
+/** A low, wide screen — a phone on its side — has no room under the field, so the keys go beside. */
+const LOW = "@media (orientation: landscape) and (max-height: 32rem)";
+const FINE = "@media (hover: hover) and (pointer: fine)";
 
 const rootStyle = css({
   position: "relative",
   width: "100%",
   height: "100%",
   overflow: "hidden",
-  background: NIGHT,
-  color: INK.text,
+  background: PAPER,
+  color: INK,
   fontFamily: font,
+  fontWeight: 800,
   userSelect: "none",
   WebkitUserSelect: "none",
+  WebkitTapHighlightColor: "transparent",
 });
 
-const stageStyle = css({
-  position: "absolute",
-  inset: 0,
-  touchAction: "none",
-});
+const stageStyle = css({ position: "absolute", inset: 0, touchAction: "none" });
 
-const failStyle = css({
-  position: "absolute",
-  inset: "40% 1rem auto",
-  textAlign: "center",
-  color: INK.muted,
-});
-
-const topStyle = css({
-  position: "absolute",
-  top: "max(0.6rem, env(safe-area-inset-top))",
-  left: "max(0.8rem, env(safe-area-inset-left))",
-  right: "max(0.8rem, env(safe-area-inset-right))",
-  display: "flex",
-  alignItems: "center",
-  gap: "1rem",
-  pointerEvents: "none",
-  textShadow: "0 0 10px rgba(0,0,0,0.8)",
-});
-
-const livesStyle = css({ display: "flex", gap: "0.15rem", fontSize: "1.1rem" });
-const heartStyle = css({ color: "#ff4fd8", textShadow: "0 0 8px #ff4fd8" });
-const heartLostStyle = css({ color: "rgba(255,255,255,0.15)" });
-
-const scoreStyle = css({ display: "grid", lineHeight: 1 });
-const scoreLabelStyle = css({
-  fontSize: "0.6rem",
-  letterSpacing: "0.2em",
-  color: INK.muted,
-});
-const scoreValueStyle = css({
-  fontSize: "1.5rem",
-  fontWeight: 900,
-  fontVariantNumeric: "tabular-nums",
-  color: GOLD,
-  textShadow: `0 0 12px ${GOLD}`,
-});
-
-const waveStyle = css({
-  marginLeft: "auto",
-  display: "grid",
-  justifyItems: "end",
-  lineHeight: 1.2,
-  fontSize: "0.75rem",
-  letterSpacing: "0.12em",
-  color: INK.muted,
-});
-const waveTitleStyle = css({
-  color: INK.text,
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-});
-
-const muteStyle = css({
-  pointerEvents: "auto",
-  background: "rgba(255,255,255,0.08)",
-  border: "1px solid rgba(255,255,255,0.15)",
-  borderRadius: "999px",
-  width: "2.2rem",
-  height: "2.2rem",
+/** Everything that can be pressed: paper, an ink line, and a hard shadow it is pushed down onto. */
+const press = {
+  font: "inherit",
+  color: INK,
+  background: PAPER,
+  border: `3px solid ${INK}`,
+  borderRadius: "0.7rem",
+  boxShadow: `4px 4px 0 ${INK}`,
   cursor: "pointer",
-  fontSize: "1rem",
-});
+  "&:focus-visible": { outline: `4px solid ${YELLOW}`, outlineOffset: "2px" },
+} as const;
 
-const comboStyle = css({
+const padStyle = css({
   position: "absolute",
-  top: "3.6rem",
-  "@media (max-width: 40rem)": { top: "9.5rem" },
   left: "50%",
+  bottom: "max(0.9rem, env(safe-area-inset-bottom))",
   transform: "translateX(-50%)",
-  fontSize: "1.3rem",
-  fontWeight: 900,
-  color: "#7df9ff",
-  textShadow: "0 0 12px #29e7ff",
-  letterSpacing: "0.08em",
-  animation: "gs-combo .35s cubic-bezier(.2,1.8,.4,1)",
-  pointerEvents: "none",
-  "@keyframes gs-combo": {
-    from: { transform: "translateX(-50%) scale(1.8)", opacity: 0.2 },
-    to: { transform: "translateX(-50%) scale(1)", opacity: 1 },
-  },
-});
-
-const targetStyle = css({
-  position: "absolute",
-  left: "max(0.8rem, env(safe-area-inset-left))",
-  bottom: "max(0.8rem, env(safe-area-inset-bottom))",
-  width: "min(calc(100vw - 19rem), 26rem)",
   display: "grid",
-  justifyItems: "start",
-  "@media (max-width: 40rem)": {
-    left: "50%",
-    transform: "translateX(-50%)",
-    width: "calc(100vw - 1.6rem)",
-    bottom: "auto",
-    top: "calc(max(0.6rem, env(safe-area-inset-top)) + 2.8rem)",
-    justifyItems: "center",
-  },
-  gap: "0.2rem",
-  padding: "0.45rem 0.8rem",
-  borderRadius: "0.8rem",
-  background: "rgba(10, 6, 20, 0.7)",
-  pointerEvents: "none",
-});
-const targetHeadStyle = css({
-  display: "flex",
-  alignItems: "baseline",
-  gap: "0.6rem",
-  flexWrap: "wrap",
-});
-const targetNameStyle = css({ fontSize: "1.3rem", fontWeight: 900 });
-const targetShapeStyle = css({ fontSize: "0.75rem", color: INK.muted });
-const mutedStyle = css({ color: INK.muted, fontSize: "0.75rem" });
-const stateStyle = css({ fontSize: "0.9rem", color: INK.text });
-const homeStyle = css({
-  color: GOLD,
-  fontWeight: 900,
-  fontSize: "1.05rem",
-  animation: "gs-home-blink .4s ease-in-out infinite alternate",
-  "@keyframes gs-home-blink": { to: { opacity: 0.55 } },
-});
-const hintStyle = css({ fontSize: "0.8rem", color: "#9dffb0" });
-
-const weaponsStyle = css({
-  position: "absolute",
-  right: "max(0.8rem, env(safe-area-inset-right))",
-  bottom: "max(0.8rem, env(safe-area-inset-bottom))",
-  display: "flex",
-  alignItems: "flex-end",
+  gridTemplateColumns: "repeat(3, 1fr)",
   gap: "0.5rem",
-});
-
-const shotButtonStyle = css({
-  display: "grid",
-  justifyItems: "center",
-  alignContent: "center",
-  width: "4.6rem",
-  height: "4.6rem",
-  borderRadius: "1rem",
-  border: "2px solid rgba(255,255,255,0.18)",
-  background: "rgba(10, 4, 24, 0.55)",
-  backdropFilter: "blur(4px)",
-  cursor: "pointer",
+  width: "min(100vw - 1.4rem, 27rem)",
+  height: "min(27svh, 14.5rem)",
   touchAction: "none",
-  boxShadow: "0 0 14px rgba(0,0,0,0.6)",
-  "&[aria-pressed=true]": {
-    boxShadow: "0 0 16px currentColor, inset 0 0 12px currentColor",
+  [FINE]: { width: "18rem", height: "min(21svh, 9.6rem)" },
+  [LOW]: {
+    left: "auto",
+    right: "max(0.9rem, env(safe-area-inset-right))",
+    transform: "none",
+    width: "min(44vw, 20rem)",
+    height: "min(70svh, 13rem)",
   },
-  "&:active": { transform: "scale(0.92)" },
-});
-const glyphStyle = css({ fontSize: "1.9rem", lineHeight: 1.1 });
-const shotNameStyle = css({ fontSize: "0.65rem", fontWeight: 700 });
-const kbdStyle = css({
-  fontFamily: "inherit",
-  fontSize: "0.6rem",
-  color: INK.muted,
-  "@media (pointer: coarse)": { display: "none" },
 });
 
-const cannonStyle = css({
+const keyStyle = css({
+  ...press,
   position: "relative",
   display: "grid",
   placeItems: "center",
-  width: "6rem",
-  height: "6rem",
-  borderRadius: "50%",
-  border: `3px solid rgba(255, 210, 63, 0.35)`,
-  background:
-    "radial-gradient(circle, rgba(255,210,63,0.12), rgba(10,4,24,0.6) 70%)",
-  color: "rgba(255, 210, 63, 0.5)",
-  cursor: "pointer",
+  padding: 0,
+  minHeight: 0,
   touchAction: "none",
-  overflow: "hidden",
-  "&:active": { transform: "scale(0.94)" },
-});
-const cannonReadyStyle = css({
-  color: GOLD,
-  borderColor: GOLD,
-  boxShadow: `0 0 22px ${GOLD}, inset 0 0 18px rgba(255,210,63,0.5)`,
-  animation: "gs-ready 1s ease-in-out infinite alternate",
-  "@keyframes gs-ready": {
-    to: { boxShadow: `0 0 34px ${GOLD}, inset 0 0 26px rgba(255,210,63,0.7)` },
+  "&[data-hint]": {
+    background: YELLOW,
+    animation: "gs-hint .55s ease-in-out infinite alternate",
+  },
+  "@keyframes gs-hint": {
+    from: { boxShadow: `4px 4px 0 ${INK}, 0 0 0 0 ${RED}` },
+    to: { boxShadow: `4px 4px 0 ${INK}, 0 0 0 5px ${RED}` },
   },
 });
-const chargeStyle = css({
+
+const signStyle = css({
+  display: "block",
+  width: "min(3.9rem, 60%)",
+  maxHeight: "86%",
+  pointerEvents: "none",
+  overflow: "visible",
+  [FINE]: { width: "2.7rem" },
+});
+
+const letterStyle = css({
   position: "absolute",
-  inset: 0,
-  background: "rgba(255,210,63,0.22)",
-  transformOrigin: "bottom",
-  animation: "gs-charge linear forwards",
-  "@keyframes gs-charge": {
-    from: { transform: "scaleY(0)" },
-    to: { transform: "scaleY(1)" },
+  left: "0.4rem",
+  top: "0.2rem",
+  fontFamily: "inherit",
+  fontSize: "0.75rem",
+  opacity: 0.55,
+  display: "none",
+  [FINE]: { display: "block" },
+});
+
+/** Beside the seconds, which are two numerals wide at the most. */
+const cornerStyle = css({
+  ...press,
+  position: "absolute",
+  top: "1.45rem",
+  right: "calc(max((100vw - 45rem) / 2, 0rem) + 5rem)",
+  width: "2.5rem",
+  height: "2.5rem",
+  padding: 0,
+  display: "grid",
+  placeItems: "center",
+  boxShadow: `2px 2px 0 ${INK}`,
+  [LOW]: {
+    right: "max(0.9rem, env(safe-area-inset-right))",
+    top: "0.9rem",
   },
 });
-const cannonLabelStyle = css({
-  position: "relative",
-  fontSize: "1.5rem",
-  fontWeight: 900,
-  textShadow: "0 0 12px currentColor",
-});
+const cornerSign = css({ width: "1.2rem", height: "1.2rem", display: "block" });
 
 const bannerStyle = css({
   position: "absolute",
-  top: "28%",
+  top: 0,
   left: 0,
   right: 0,
+  padding: "max(4.5svh, env(safe-area-inset-top)) 1rem 0.5rem",
   textAlign: "center",
   pointerEvents: "none",
-  animation: `gs-banner ${BANNER_MS}ms ease-out forwards`,
-  "@keyframes gs-banner": {
-    "0%": {
-      opacity: 0,
-      transform: "scaleX(3) scaleY(0.2)",
-      filter: "blur(8px)",
-    },
-    "12%": { opacity: 1, transform: "scale(1)", filter: "blur(0)" },
-    "80%": { opacity: 1, transform: "scale(1)" },
-    "100%": { opacity: 0, transform: "scale(1.2)", filter: "blur(4px)" },
-  },
+  [LOW]: { right: "52vw", paddingTop: "0.6rem" },
 });
-const bannerWaveStyle = css({
-  fontSize: "0.95rem",
-  letterSpacing: "0.5em",
-  color: "#ff4fd8",
-  textShadow: "0 0 10px #ff4fd8",
+const nameStyle = css({ margin: 0, lineHeight: 0 });
+const logoStyle = css({
+  width: "min(88vw, 34rem, 78svh)",
+  [LOW]: { width: "40vw" },
 });
-const bannerTitleStyle = css({
-  fontSize: "clamp(2rem, 8vw, 4.2rem)",
-  fontWeight: 900,
-  letterSpacing: "0.06em",
-  background: "linear-gradient(180deg, #fff 10%, #ffd23f 55%, #ff4fd8 95%)",
-  WebkitBackgroundClip: "text",
-  backgroundClip: "text",
-  color: "transparent",
-  filter: "drop-shadow(0 0 12px rgba(255, 79, 216, 0.7))",
+const leadStyle = css({
+  margin: "0.7rem 0 0",
+  fontSize: "clamp(0.85rem, 3.7vw, 1.15rem)",
+  lineHeight: 1.5,
 });
 
-const panelStyle = css({
+const chooserStyle = css({
   position: "absolute",
   left: "50%",
-  top: "50%",
-  transform: "translate(-50%, -50%)",
-  width: "min(92vw, 30rem)",
-  maxHeight: "90%",
+  bottom: "max(3rem, calc(env(safe-area-inset-bottom) + 2.4rem))",
+  transform: "translateX(-50%)",
+  display: "grid",
+  gridTemplateColumns: "repeat(3, 1fr)",
+  gap: "0.7rem",
+  width: "min(100vw - 1.6rem, 34rem)",
+  [LOW]: {
+    left: "auto",
+    right: "max(0.9rem, env(safe-area-inset-right))",
+    transform: "none",
+    width: "50vw",
+    minHeight: "60svh",
+  },
+});
+const courseStyle = css({
+  ...press,
+  display: "grid",
+  justifyItems: "center",
+  alignContent: "center",
+  gap: "0.15rem",
+  padding: "0.6rem 0.2rem 0.7rem",
+  lineHeight: 1.25,
+  "&:active": {
+    transform: "translate(3px, 3px)",
+    boxShadow: `1px 1px 0 ${INK}`,
+  },
+  [FINE]: { "&:hover": { background: YELLOW } },
+});
+const pictureStyle = css({ width: "min(5rem, 19vw)", display: "block" });
+const levelStyle = css({ fontSize: "0.72rem", color: RED });
+const shapeStyle = css({ fontSize: "clamp(0.95rem, 4.2vw, 1.15rem)" });
+const groupStyle = css({
+  fontSize: "0.68rem",
+  opacity: 0.75,
+  fontVariantNumeric: "tabular-nums",
+});
+
+const coverStyle = css({
+  position: "absolute",
+  inset: 0,
+  display: "grid",
+  // `safe`: a sheet taller than the screen keeps its top on it, and scrolls.
+  placeItems: "safe center",
+  padding: "1rem",
   overflow: "auto",
-  padding: "1.5rem 1.4rem",
-  borderRadius: "1.2rem",
-  background: "rgba(12, 5, 30, 0.82)",
-  border: "1px solid rgba(255, 79, 216, 0.4)",
-  boxShadow:
-    "0 0 40px rgba(255, 79, 216, 0.25), inset 0 0 30px rgba(41, 231, 255, 0.08)",
-  backdropFilter: "blur(6px)",
+  background: "rgba(28, 25, 48, 0.45)",
+});
+const sheetStyle = css({
+  width: "min(100%, 25rem)",
+  padding: "1.4rem 1.3rem 1.5rem",
   textAlign: "center",
+  background: PAPER,
+  border: `4px solid ${INK}`,
+  borderRadius: "1rem",
+  boxShadow: `8px 8px 0 ${INK}`,
+  animation: "gs-sheet .28s cubic-bezier(.2, 1.5, .4, 1)",
+  "@keyframes gs-sheet": {
+    from: { transform: "translateY(2rem) rotate(-2deg) scale(.9)", opacity: 0 },
+    to: { transform: "none", opacity: 1 },
+  },
+  "@media (prefers-reduced-motion: reduce)": { animation: "none" },
 });
-const logoStyle = css({
-  margin: "0 0 0.6rem",
-  fontSize: "clamp(2.2rem, 9vw, 3.4rem)",
+const sheetTitleStyle = css({ margin: "0 0 1rem", fontSize: "1.5rem" });
+const smallStyle = css({ margin: 0, fontSize: "0.8rem", lineHeight: 1.6 });
+const rankStyle = css({
+  margin: "0.1rem 0 0.6rem",
+  fontSize: "clamp(3rem, 15vw, 4.2rem)",
+  lineHeight: 1.1,
   fontWeight: 900,
-  letterSpacing: "0.08em",
-  background: "linear-gradient(180deg, #fff 5%, #29e7ff 45%, #ff4fd8 95%)",
-  WebkitBackgroundClip: "text",
-  backgroundClip: "text",
-  color: "transparent",
-  filter: "drop-shadow(0 0 16px rgba(41, 231, 255, 0.6))",
 });
-const leadStyle = css({ margin: "0 0 0.9rem", lineHeight: 1.7 });
-const howStyle = css({
-  margin: "0 0 1.2rem",
-  padding: 0,
-  listStyle: "none",
+const totalStyle = css({
+  margin: "0 0 0.5rem",
+  "& svg": { height: "2.7rem", maxWidth: "100%", display: "inline-block" },
+});
+const hiddenStyle = css({
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+});
+const factsStyle = css({
   display: "grid",
-  gap: "0.45rem",
-  fontSize: "0.82rem",
-  lineHeight: 1.6,
-  color: INK.muted,
-  textAlign: "left",
-});
-const fineOnlyStyle = css({ "@media (pointer: coarse)": { display: "none" } });
-const coarseOnlyStyle = css({ "@media (pointer: fine)": { display: "none" } });
-const startStyle = css({
-  font: "inherit",
-  fontSize: "1.3rem",
-  fontWeight: 900,
-  letterSpacing: "0.3em",
-  padding: "0.7rem 2.4rem 0.7rem 2.7rem",
-  borderRadius: "999px",
-  border: "none",
-  cursor: "pointer",
-  color: "#1a0826",
-  background: "linear-gradient(90deg, #29e7ff, #ff4fd8)",
-  boxShadow: "0 0 24px rgba(255, 79, 216, 0.6)",
-  "&:hover": { filter: "brightness(1.15)" },
-  "&:active": { transform: "scale(0.96)" },
-});
-const bestStyle = css({
-  margin: "0.9rem 0 0",
-  fontSize: "0.8rem",
-  color: INK.muted,
-});
-const panelTitleStyle = css({
-  margin: "0 0 1rem",
-  fontSize: "1.8rem",
-  letterSpacing: "0.1em",
-});
-const overTitleStyle = css({ color: DANGER, textShadow: `0 0 16px ${DANGER}` });
-const resultStyle = css({
-  display: "grid",
-  gridTemplateColumns: "repeat(2, 1fr)",
-  gap: "0.8rem",
-  margin: "0 0 0.4rem",
-  "& div": { display: "grid", gap: "0.1rem" },
-  "& dt": { fontSize: "0.75rem", color: INK.muted },
+  gridTemplateColumns: "repeat(3, 1fr)",
+  margin: "0.9rem 0",
+  padding: "0.6rem 0",
+  borderBlock: `3px solid ${INK}`,
+  "& dt": { fontSize: "0.7rem", opacity: 0.75 },
   "& dd": {
     margin: 0,
-    fontSize: "1.6rem",
+    fontSize: "1.35rem",
     fontWeight: 900,
     fontVariantNumeric: "tabular-nums",
   },
 });
-const clearTitleStyle = css({
-  background: "linear-gradient(180deg, #fff 10%, #7dffea 55%, #29e7ff 95%)",
-  WebkitBackgroundClip: "text",
-  backgroundClip: "text",
-  filter: "drop-shadow(0 0 12px rgba(41, 231, 255, 0.7))",
+const finestStyle = css({
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexWrap: "wrap",
+  gap: "0.5rem",
+  margin: "0 0 1.1rem",
+  fontSize: "0.8rem",
 });
-
-const leftStyle = css({
-  fontSize: "1.3rem",
-  fontWeight: 900,
-  lineHeight: 1.1,
-  fontVariantNumeric: "tabular-nums",
-  animation: "gs-left .3s cubic-bezier(.2,1.8,.4,1)",
-  "@keyframes gs-left": {
-    from: { transform: "scale(1.5)", opacity: 0.3 },
-    to: { transform: "scale(1)", opacity: 1 },
+const wordStyle = css({
+  display: "inline-flex",
+  gap: "0.2rem",
+  "& svg": { width: "1.6rem", height: "1.6rem", display: "block" },
+});
+const choicesStyle = css({ display: "grid", gap: "0.7rem" });
+const buttonStyle = css({
+  ...press,
+  padding: "0.65rem 1rem",
+  fontSize: "0.95rem",
+  "&:active": {
+    transform: "translate(3px, 3px)",
+    boxShadow: `1px 1px 0 ${INK}`,
   },
 });
-
-/** The button the advice points at: lit, and breathing, so the eye goes to it. */
-const suggestedStyle = css({
-  borderColor: "currentColor",
-  boxShadow: "0 0 18px currentColor, inset 0 0 14px currentColor",
-  animation: "gs-suggest .6s ease-in-out infinite alternate",
-  "@keyframes gs-suggest": {
-    to: { boxShadow: "0 0 6px currentColor, inset 0 0 4px currentColor" },
-  },
+const mainStyle = css({
+  background: YELLOW,
+  fontSize: "1.25rem",
+  padding: "0.8rem 1rem",
 });

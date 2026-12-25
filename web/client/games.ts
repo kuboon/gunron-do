@@ -43,13 +43,12 @@ export const games: readonly Game[] = [
   {
     slug: "gun-shooter",
     title: "群シューター",
-    tagline: "当てた場所が回転の軸。逆元で e に戻して e砲。",
+    tagline: "敵とおなじ向きに回せ。60 秒、演算子を速く組むほど高得点。",
     description:
-      "D₃・D₄・A₄・S₄・A₅ の立体がレーンを 1 列で迫ってくるシューティング。面・頂点・辺のどこを" +
-      "撃つかで回転の軸が決まる。同じ軸で逆に回す、つまり逆元を撃って敵を単位元 e に戻し、e砲でとどめ。",
+      "手元の立体を 6 つの演算子で回し、迫ってくる敵とおなじ向きにした瞬間に撃ち抜く 60 秒勝負。" +
+      "手を多く組むほど、速いほど、むだがないほど高得点。群は D₄・A₄・S₄ の 3 コース。",
     href: routes.gunShooter.href(),
     rulesHref: routes.rules.href({ game: "gun-shooter" }),
-    note: "調整中。まだ全然面白くない",
   },
   {
     slug: "sci-american-2008",
