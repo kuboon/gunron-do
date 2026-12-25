@@ -56,12 +56,12 @@ const screenStyle = css({
   height: "100svh",
   overflow: "hidden",
   background: GROUNDS[0].ground,
+  // The links are the title's. Once the island has put the keys up, a link beside them is a round
+  // lost to a stray thumb.
+  "&:has([data-op]) > nav": { display: "none" },
 });
 
-/**
- * Along the bottom of the title, under the courses — and nowhere else: once the island has put the
- * keys up (`data-op`), a link beside them is a round lost to a stray thumb.
- */
+/** Along the bottom of the title, under the courses. */
 const navStyle = css({
   position: "absolute",
   left: 0,
@@ -73,7 +73,6 @@ const navStyle = css({
   fontSize: "0.85rem",
   fontWeight: 700,
   fontFamily: "system-ui, sans-serif",
-  "div:has([data-op]) + &": { display: "none" },
 });
 
 const linkStyle = css({

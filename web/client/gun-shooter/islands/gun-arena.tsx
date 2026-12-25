@@ -119,7 +119,7 @@ export const GunArena = clientEntry(
           }),
         ]}
       >
-        <svg viewBox="-1.25 -1.25 2.5 2.5" aria-hidden="true" mix={signStyle}>
+        <svg viewBox="-1.05 -1.05 2.1 2.1" aria-hidden="true" mix={signStyle}>
           <path
             d={OP_PATHS[op]}
             fill={op === "cw" || op === "ccw" ? RED : BLUE}
@@ -505,11 +505,11 @@ const keyStyle = css({
 
 const signStyle = css({
   display: "block",
-  height: "min(3.6rem, 72%)",
-  aspectRatio: "1",
+  width: "min(3.9rem, 60%)",
+  maxHeight: "86%",
   pointerEvents: "none",
   overflow: "visible",
-  [FINE]: { height: "min(2.6rem, 66%)" },
+  [FINE]: { width: "2.7rem" },
 });
 
 const letterStyle = css({
@@ -607,7 +607,8 @@ const coverStyle = css({
   position: "absolute",
   inset: 0,
   display: "grid",
-  placeItems: "center",
+  // `safe`: a sheet taller than the screen keeps its top on it, and scrolls.
+  placeItems: "safe center",
   padding: "1rem",
   overflow: "auto",
   background: "rgba(28, 25, 48, 0.45)",

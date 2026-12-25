@@ -28,7 +28,7 @@ const CAMERA: Readonly<Record<CourseId, Quat>> = {
 };
 
 /** Drawn at the same radius the three do not look the same size; this evens them out. */
-const FIT: Readonly<Record<CourseId, number>> = { D4: 1.02, A4: 1.14, S4: 1.1 };
+const FIT: Readonly<Record<CourseId, number>> = { D4: 1.02, A4: 1.32, S4: 1.1 };
 
 /** Where the light comes from: over the viewer's left shoulder. */
 const LIGHT = normalize([-0.3, 0.62, 0.85]);

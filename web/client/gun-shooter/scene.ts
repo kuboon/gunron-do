@@ -165,11 +165,11 @@ export class Scene {
     const { x, y, height: h } = field;
     const w = field.width;
     const hud = clamp(h * 0.055, 22, 40);
-    const gap = Math.min(w / LANES, h * 0.36, 250);
+    const gap = Math.min((w - 14) / LANES, h * 0.38, 260);
     const mid = x + w / 2;
-    const r = clamp(Math.min(h * 0.125, w * 0.142), 30, 84);
+    const r = clamp(Math.min(h * 0.11, w * 0.142), 26, 80);
     const me = { x: mid, y: y + h - r * 2.2, r };
-    const size = Math.min(gap * 0.345, h * 0.1, r * 0.9);
+    const size = Math.min(gap * 0.335, h * 0.1, r * 0.95);
     const top = y + hud * 2.1 + size * 1.15 + 14;
     this.#at = {
       ...field,
@@ -276,7 +276,7 @@ export class Scene {
       .sort((a, b) => a.enemy.progress - b.enemy.progress);
     for (const view of views) this.#drawEnemy(view, bare);
     this.#drawMe(bare);
-    if (this.#game.phase === "ready") this.#drawPrompt();
+    if (!bare && this.#game.phase === "ready") this.#drawPrompt();
     for (const s of this.#shards) this.#drawShard(s);
     for (const e of this.#effects) {
       ctx.save();

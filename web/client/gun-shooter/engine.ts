@@ -127,6 +127,15 @@ export function start(
       game.start();
       return;
     }
+    if (game.phase === "title") {
+      // The courses, by number, from left to right.
+      const id =
+        COURSE_IDS[Number(event.code.match(/^(?:Digit|Numpad)(\d)$/)?.[1]) - 1];
+      if (id === undefined) return;
+      sound.unlock();
+      game.start(id);
+      return;
+    }
     const op = KEYS[event.code];
     if (op === undefined) return;
     if (game.phase !== "ready" && game.phase !== "playing") return;
