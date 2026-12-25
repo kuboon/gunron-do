@@ -37,22 +37,22 @@ export const art: Art = {
   ink: { eyebrow: INK, title: INK, muted: INK, rule: GROUNDS[1].line },
   draw(pen, box) {
     const s = Math.min(box.width, box.height);
-    const enemy: Point = [box.x + box.width * 0.67, box.y + box.height * 0.27];
-    const me: Point = [box.x + box.width * 0.35, box.y + box.height * 0.61];
+    const enemy: Point = [box.x + box.width * 0.68, box.y + box.height * 0.32];
+    const me: Point = [box.x + box.width * 0.33, box.y + box.height * 0.54];
 
-    star(pen, enemy, s * 0.36);
+    star(pen, enemy, s * 0.29);
     beam(pen, me, enemy, s * 0.06);
-    plated(pen, enemy, s * 0.14, run(course, 0, WORD));
-    plated(pen, me, s * 0.2, 0);
+    plated(pen, enemy, s * 0.13, run(course, 0, WORD));
+    plated(pen, me, s * 0.19, 0);
 
-    const key = s * 0.12;
+    const key = s * 0.125;
     WORD.forEach((op, i) =>
       sign(
         pen,
         op,
         [
           me[0] + (i - (WORD.length - 1) / 2) * key * 1.2,
-          box.y + box.height * 0.915,
+          box.y + box.height * 0.905,
         ],
         key,
       )

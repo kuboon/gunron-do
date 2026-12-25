@@ -188,13 +188,20 @@ export async function renderCard(card: Card): Promise<Uint8Array<ArrayBuffer>> {
       color: ink.eyebrow,
       bold: true,
     }, measure);
-    const title = line(card.title, {
-      ...type.title,
-      size: type.title.size * (big ? 1.5 : 1),
-      maxLines: big ? 2 : type.title.maxLines,
-      color: ink.title,
-      bold: true,
-    }, measure);
+    const titled = (scale: number) =>
+      line(card.title, {
+        ...type.title,
+        size: type.title.size * scale,
+        maxLines: big ? 2 : type.title.maxLines,
+        color: ink.title,
+        bold: true,
+      }, measure);
+    let title = titled(big ? 1.5 : 1);
+    // Japanese may break anywhere, and a game's name cut in two is worse than one a little smaller.
+    if (big && title.getNumberOfLines() > 1) {
+      const smaller = titled(1.1);
+      if (smaller.getNumberOfLines() === 1) title = smaller;
+    }
     const description = card.description === undefined ? null : line(
       card.description,
       { ...type.description, color: ink.muted },
