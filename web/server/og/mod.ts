@@ -27,6 +27,7 @@
 import { stripBase } from "@remix-kbn/ssg/site";
 
 import { base } from "../../client/base.ts";
+import { art as gunShooterArt } from "../gun-shooter/art.ts";
 import { art as tetraDoArt } from "../tetra-do/art.ts";
 import { type Art, type Card, renderCard } from "./card.ts";
 
@@ -71,7 +72,10 @@ export const siteUrl = ((): URL | null => {
  * Where a page's `art` name goes. One entry per picture, each drawn in its game's own directory;
  * an unknown name is a mistake.
  */
-const ART: Readonly<Record<string, Art>> = { "tetra-do": tetraDoArt };
+const ART: Readonly<Record<string, Art>> = {
+  "gun-shooter": gunShooterArt,
+  "tetra-do": tetraDoArt,
+};
 
 /** Image path (without the deploy prefix) -> how to fill in its card. */
 const cards = new Map<string, () => OgPage | Promise<OgPage>>();
