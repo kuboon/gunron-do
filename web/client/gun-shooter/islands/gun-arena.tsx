@@ -406,7 +406,7 @@ function picture(course: Course) {
   const outline = (points: readonly (readonly [number, number])[]) =>
     `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}Z`;
   return (
-    <svg viewBox="-54 -54 108 108" aria-hidden="true" mix={pictureStyle}>
+    <svg viewBox="-58 -58 116 116" aria-hidden="true" mix={pictureStyle}>
       {panels(course, course.elements[0], 0, 0, 46).map((panel, i) => (
         <g key={i}>
           <path

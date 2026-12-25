@@ -57,8 +57,9 @@ const screenStyle = css({
   overflow: "hidden",
   background: GROUNDS[0].ground,
   // The links are the title's. Once the island has put the keys up, a link beside them is a round
-  // lost to a stray thumb.
-  "&:has([data-op]) > nav": { display: "none" },
+  // lost to a stray thumb. `visibility`, because each mixin is a cascade layer of its own: the
+  // links' `display` would win over one set from here, however specific.
+  "&:has([data-op]) > nav": { visibility: "hidden" },
 });
 
 /** Along the bottom of the title, under the courses. */
