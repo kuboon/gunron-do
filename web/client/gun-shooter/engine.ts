@@ -83,11 +83,22 @@ export function start(
     const w = Math.max(1, host.clientWidth);
     const h = Math.max(1, host.clientHeight);
     const density = Math.min(2, devicePixelRatio || 1);
-    canvas.width = Math.round(w * density);
-    canvas.height = Math.round(h * density);
+    const across = Math.round(w * density);
+    const down = Math.round(h * density);
+    const cleared = canvas.width !== across || canvas.height !== down;
+    if (cleared) {
+      canvas.width = across;
+      canvas.height = down;
+    }
     const field = free(w, h, root);
     scene.resize(w, h, density, field);
     stage.resize(w, h, density, field);
+    // A canvas goes blank when its size is set, and this can run after the frame has been drawn.
+    if (cleared) draw(0);
+  };
+  const draw = (dt: number) => {
+    if (game.phase === "title") stage.frame(dt, true);
+    else scene.frame(game.phase === "paused" ? 0 : dt);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -123,8 +134,9 @@ export function start(
       else if (game.phase === "ready") game.leave();
       return;
     }
-    if (event.code === "KeyR" && !event.repeat && game.phase !== "title") {
-      game.start();
+    // Not while a round is on: R is beside E.
+    if (game.phase === "paused" || game.phase === "over") {
+      if (event.code === "KeyR" && !event.repeat) game.start();
       return;
     }
     if (game.phase === "title") {
@@ -232,12 +244,11 @@ export function start(
       }
       demo.update(dt);
       feed(demo, stage);
-      stage.frame(dt, true);
     } else {
       if (game.phase === "playing") game.update(dt);
       feed(game, scene);
-      scene.frame(game.phase === "paused" ? 0 : dt);
     }
+    draw(dt);
 
     const hint = game.phase === "ready" || game.phase === "playing"
       ? game.hint?.op ?? null
