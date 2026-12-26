@@ -28,7 +28,6 @@ import {
   figure,
   hiddenStyle,
   mainStyle,
-  OP_NAMES,
   pairStyle,
   rankStyle,
   RESULT_AFTER,
@@ -150,7 +149,7 @@ export const GunReplay = clientEntry(
 
           {end === null
             ? (
-              <div mix={coverStyle}>
+              <div mix={[coverStyle, clearStyle]}>
                 <div mix={sheetStyle}>
                   <h1 mix={sheetTitleStyle}>再生できません</h1>
                   <p mix={smallStyle}>
@@ -176,7 +175,7 @@ export const GunReplay = clientEntry(
 
           {state === "paused"
             ? (
-              <div mix={coverStyle}>
+              <div mix={[coverStyle, clearStyle]}>
                 <div mix={sheetStyle}>
                   <div mix={choicesStyle}>
                     <button
@@ -221,7 +220,7 @@ export const GunReplay = clientEntry(
 function sheet(end: Game, choices: RemixNode) {
   const { course, score, tally } = end;
   return (
-    <div mix={coverStyle}>
+    <div mix={[coverStyle, clearStyle]}>
       <div mix={sheetStyle}>
         <p mix={smallStyle}>群シューター・{course.shape}</p>
         <p mix={rankStyle}>{rankOf(course.id, score).name}</p>
@@ -255,8 +254,13 @@ const barStyle = css({
   alignItems: "center",
   gap: "0.35rem",
   width: "min(100vw - 1rem, 28rem)",
+  // Over the sheet: the sound can be turned off before there is any.
+  zIndex: 1,
   "& button:disabled": { opacity: 0.4, cursor: "default" },
 });
+
+/** The sheet keeps off the row along the bottom. */
+const clearStyle = css({ paddingBottom: "4rem" });
 
 const keyStyle = css({
   display: "grid",
