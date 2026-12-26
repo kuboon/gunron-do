@@ -51,7 +51,7 @@ export const OPS: readonly Op[] = ["ccw", "up", "cw", "left", "down", "right"];
 export type CourseId = "D4" | "A4" | "S4";
 
 /** The courses, easiest first. */
-export const COURSE_IDS: readonly CourseId[] = ["D4", "A4", "S4"];
+export const COURSE_IDS: readonly CourseId[] = ["D4", "S4", "A4"];
 
 /** One face of a solid. */
 export interface Face {
@@ -138,7 +138,12 @@ function tetrahedron(): Face[] {
   return CORNERS.map((_, i) => face(CORNERS.filter((_, j) => j !== i), i));
 }
 
-/** The cube: front, back, top, bottom, right, left. */
+/**
+ * The cube, as a die: a face's colour is one less than its pips.
+ *
+ * Opposite faces add up to seven, and 1, 2, 3 go round anticlockwise about the corner they share —
+ * which is the corner at the viewer in the resting pose, so that is what the resting die shows.
+ */
 function cube(): Face[] {
   const a = 0.62;
   const side = (n: Vec3, u: Vec3, color: number): Face => {
@@ -151,12 +156,12 @@ function cube(): Face[] {
     return face([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], color);
   };
   return [
-    side(Z, X, 0),
-    side([0, 0, -1], X, 1),
-    side(Y, X, 2),
-    side([0, -1, 0], X, 3),
-    side(X, Y, 4),
-    side([-1, 0, 0], Y, 5),
+    side(Z, X, 1),
+    side([0, 0, -1], X, 4),
+    side(Y, X, 0),
+    side([0, -1, 0], X, 5),
+    side(X, Y, 2),
+    side([-1, 0, 0], Y, 3),
   ];
 }
 

@@ -42,6 +42,8 @@ export const routes = route(base, {
   tetraDoPlayer: get("/tetra-do/player"),
   /** 群シューター, full screen. */
   gunShooter: get("/gun-shooter"),
+  /** The template og.kbn.one fills in for a posted score — see `server/gun-shooter/share.ts`. */
+  gunShooterOg: get("/gun-shooter/og.json"),
   /** M₁₂, M₂₄ and Dotto, the three puzzles from Scientific American (2008), on one page. */
   sciAmerican2008: get("/sci-american-2008"),
   /** Any game's rules, from `rules.md` in its directory under `server/`. */

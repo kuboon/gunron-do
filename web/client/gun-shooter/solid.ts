@@ -43,31 +43,11 @@ const circle = (r: number, x = 0, y = 0, n = 20): Point[] =>
     const a = (i / n) * Math.PI * 2;
     return [x + r * Math.cos(a), y + r * Math.sin(a)];
   });
-const turned = (points: readonly Point[], a: number): Point[] =>
-  points.map(([x, y]) => [
-    x * Math.cos(a) - y * Math.sin(a),
-    x * Math.sin(a) + y * Math.cos(a),
-  ]);
-const square = (r: number): Point[] => [[-r, -r], [r, -r], [r, r], [-r, r]];
 const triangle = (r: number): Point[] =>
   [0, 1, 2].map((i) => {
     const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
     return [r * Math.cos(a), r * Math.sin(a)];
   });
-const plus = (r: number, w: number): Point[] => [
-  [-w, -r],
-  [w, -r],
-  [w, -w],
-  [r, -w],
-  [r, w],
-  [w, w],
-  [w, r],
-  [-w, r],
-  [-w, w],
-  [-r, w],
-  [-r, -w],
-  [-w, -w],
-];
 const arrow: Point[] = [
   [0, 0.8],
   [0.68, 0.08],
@@ -78,12 +58,18 @@ const arrow: Point[] = [
   [-0.68, 0.08],
 ];
 
+/** Pips, at places on a grid whose step is half way from the middle of the face to its edge. */
+const pips = (r: number, ...at: readonly Point[]): Point[][] =>
+  at.map(([x, y]) => circle(r, x * 0.5, y * 0.5, 16));
+
 /**
  * What is printed on each face, in units of the circle that fits inside it; more than one outline
  * leaves a hole where they overlap.
  *
- * Each mark but the tile's arrow looks the same whichever of its corners the face stands on. They
- * are there for eyes that do not tell the inks apart, and must not say anything the inks do not.
+ * The marks are there for eyes that do not tell the inks apart, and must not say anything the inks
+ * do not. The tetrahedron's look the same whichever of its corners the face stands on. The die's
+ * pips do not — a two leans one way or the other — but which way is settled by the pose, and the
+ * inks have already said that.
  */
 const MARKS: Readonly<Record<CourseId, readonly (readonly Point[][])[]>> = {
   D4: [[arrow], [arrow]],
@@ -91,24 +77,20 @@ const MARKS: Readonly<Record<CourseId, readonly (readonly Point[][])[]>> = {
     [circle(0.42)],
     [triangle(0.62)],
     [circle(0.52), circle(0.27)],
-    turnedDots(3),
+    [0, 1, 2].map((i) => {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
+      return circle(0.17, 0.42 * Math.cos(a), 0.42 * Math.sin(a), 12);
+    }),
   ],
   S4: [
-    [circle(0.42)],
-    [circle(0.5), circle(0.26)],
-    [plus(0.5, 0.17)],
-    [square(0.36)],
-    [turned(plus(0.52, 0.16), Math.PI / 4)],
-    turnedDots(4),
+    pips(0.34, [0, 0]),
+    pips(0.2, [-1, 1], [1, -1]),
+    pips(0.19, [-1, 1], [0, 0], [1, -1]),
+    pips(0.19, [-1, 1], [1, 1], [-1, -1], [1, -1]),
+    pips(0.18, [-1, 1], [1, 1], [0, 0], [-1, -1], [1, -1]),
+    pips(0.17, [-1, 1.1], [-1, 0], [-1, -1.1], [1, 1.1], [1, 0], [1, -1.1]),
   ],
 };
-
-function turnedDots(n: number): Point[][] {
-  return Array.from({ length: n }, (_, i) => {
-    const a = Math.PI / 2 + ((i + (n === 4 ? 0.5 : 0)) * Math.PI * 2) / n;
-    return circle(0.17, 0.42 * Math.cos(a), 0.42 * Math.sin(a), 12);
-  });
-}
 
 /** A face with what drawing it needs worked out: its middle, and a pair of axes lying in it. */
 interface Ready {

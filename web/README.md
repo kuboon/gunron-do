@@ -149,6 +149,7 @@ web/
       op-icon.ts     # the six operators' signs
       palette.ts     # the inks
       sound.ts       # every sound and the beat, synthesised
+      share.ts       # the link that posts a score to X
       islands/
         gun-arena.tsx  # the canvas's box, the six keys, the title and the result
     sci-american-2008/  # M₁₂, M₂₄ and Dotto, the three puzzles from Scientific American
@@ -184,6 +185,7 @@ web/
     gun-shooter/
       rules.md       # 群シューター's rules
       art.ts         # the picture on its social card
+      share.ts       # the og.kbn.one template a posted score's card is drawn from
     sci-american-2008/
       rules.md       # the three puzzles' rules, and what the reconstruction guessed
     tetra-do/        # everything テトラ道 is on the server
@@ -523,6 +525,11 @@ That also makes a preview deploy share its own template and its own board.
 `rec` is deliberately not one of the template's `vars`. Only the names in `vars`
 are carried on to the image URL, so a recording — which the picture never shows
 — goes to the board and no further.
+
+群シューター posts a score the same way: `server/gun-shooter/share.ts` is the
+template, served at `/gun-shooter/og.json`, and `client/gun-shooter/share.ts`
+builds the link and X's composer around it. A round there is not recorded, so
+its link carries numbers only and sends a person to the game.
 
 ## X の Player Card
 

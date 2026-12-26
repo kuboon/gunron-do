@@ -27,13 +27,14 @@ import { LOGO, numberPath, numberWidth, WEIGHT } from "../lettering.ts";
 import { OP_PATHS } from "../op-icon.ts";
 import { BLUE, INK, PAPER, RED, WHITE, YELLOW } from "../palette.ts";
 import { outlineWidth, panels } from "../solid.ts";
+import { postUrl } from "../share.ts";
 import { sound } from "../sound.ts";
 
 /** How each course is introduced. */
 const LEVELS: Readonly<Record<CourseId, string>> = {
   D4: "やさしい",
-  A4: "ふつう",
-  S4: "むずかしい",
+  S4: "ふつう",
+  A4: "むずかしい",
 };
 
 /** What each key is called, for whoever hears the screen rather than sees it. */
@@ -354,12 +355,31 @@ function result() {
           >
             もう一回
           </button>
-          <button
-            type="button"
-            mix={[buttonStyle, on("click", () => game.leave())]}
-          >
-            コースをえらぶ
-          </button>
+          <div mix={pairStyle}>
+            <a
+              mix={[buttonStyle, postStyle]}
+              href={postUrl(
+                {
+                  course: course.shape,
+                  rank: rank.name,
+                  score,
+                  kills: tally.kills,
+                  chain: tally.longest,
+                },
+                globalThis.location,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              X に投稿
+            </a>
+            <button
+              type="button"
+              mix={[buttonStyle, on("click", () => game.leave())]}
+            >
+              コースをえらぶ
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -684,6 +704,18 @@ const buttonStyle = css({
     transform: "translate(3px, 3px)",
     boxShadow: `1px 1px 0 ${INK}`,
   },
+});
+/** Two lesser choices side by side, so the sheet is no taller for having both. */
+const pairStyle = css({
+  display: "grid",
+  gridTemplateColumns: "1fr 1fr",
+  gap: "0.7rem",
+  "& > *": { paddingInline: "0.3rem" },
+});
+const postStyle = css({
+  background: INK,
+  color: PAPER,
+  textDecoration: "none",
 });
 const mainStyle = css({
   background: YELLOW,

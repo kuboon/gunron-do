@@ -12,13 +12,14 @@ import {
   run,
   towards,
 } from "./groups.ts";
-import { mul, rotate, sameRotation, type Vec3 } from "./quat.ts";
+import { FACE_INKS } from "./palette.ts";
+import { cross, dot, mul, rotate, sameRotation, type Vec3 } from "./quat.ts";
 import { panels } from "./solid.ts";
 
 const courses = COURSE_IDS.map((id) => COURSES[id]);
 
-Deno.test("the poses are D₄, A₄ and S₄: 8, 12 and 24", () => {
-  deepStrictEqual(courses.map((c) => c.elements.length), [8, 12, 24]);
+Deno.test("the poses are D₄, S₄ and A₄: 8, 24 and 12", () => {
+  deepStrictEqual(courses.map((c) => c.elements.length), [8, 24, 12]);
 });
 
 Deno.test("the poses are closed under composition, and each has an inverse", () => {
@@ -83,8 +84,8 @@ Deno.test("opposite keys undo each other", () => {
   deepStrictEqual(orders, [
     // ↺ ↑ ↻ ← ↓ →
     [4, 2, 4, 2, 2, 2],
-    [3, 2, 3, 3, 2, 3],
     [4, 4, 4, 4, 4, 4],
+    [3, 2, 3, 3, 2, 3],
   ]);
 });
 
@@ -136,8 +137,8 @@ Deno.test("how far poses are apart, as the rules page gives it", () => {
   };
   deepStrictEqual(courses.map(spread), [
     [1, 4, 3],
-    [1, 5, 6],
     [1, 6, 11, 6],
+    [1, 5, 6],
   ]);
 });
 
@@ -162,6 +163,26 @@ Deno.test("following `towards` arrives in exactly the distance", () => {
         equal(word.length, c.distance[g][h]);
       })
     );
+  }
+});
+
+Deno.test("the cube is a die: opposite faces make seven, and 1, 2, 3 go anticlockwise", () => {
+  const { faces } = COURSES.S4;
+  const pips = (n: number) => faces.find((f) => f.color === n - 1)!.normal;
+  for (const n of [1, 2, 3]) {
+    equal(dot(pips(n), pips(7 - n)), -1);
+  }
+  // Seen from outside, over the corner the three share.
+  equal(dot(cross(pips(1), pips(2)), pips(3)), 1);
+  // And each face is printed with as many pips as it says.
+  const { S4 } = COURSES;
+  for (const q of S4.elements) {
+    for (const panel of panels(S4, q, 0, 0, 100)) {
+      equal(
+        panel.mark.length,
+        FACE_INKS.S4.findIndex((i) => i === panel.ink) + 1,
+      );
+    }
   }
 });
 

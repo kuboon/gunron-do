@@ -33,7 +33,8 @@ import type { FileServerBehavior } from "@remix-kbn/ssg/site";
 import { assets, assetsPath } from "./assets.ts";
 import { readRules, rulesImage } from "./rules.ts";
 import { ogImage, ogPaths, serveOgImage, siteUrl } from "./og/mod.ts";
-import { shareTemplate } from "./tetra-do/share.ts";
+import { shareTemplate as gunShooterShareTemplate } from "./gun-shooter/share.ts";
+import { shareTemplate as tetraDoShareTemplate } from "./tetra-do/share.ts";
 import { base } from "../client/base.ts";
 import { findGame } from "../client/games.ts";
 import type { GameCenterManifest } from "../client/gamecenter.ts";
@@ -184,17 +185,23 @@ router.get(
 // The card a shared round carries. Not a card this site draws — a template og.kbn.one fills in,
 // published as one JSON file so a link to a round can show what the round came to. It never
 // changes while the server runs, so it is built once, on the way past.
-const tetraDoOg = shareTemplate();
-router.get(
-  routes.tetraDoOg,
-  () =>
-    new Response(tetraDoOg, {
-      headers: {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "public, max-age=3600",
-      },
-    }),
-);
+for (
+  const [route, template] of [
+    [routes.tetraDoOg, tetraDoShareTemplate()],
+    [routes.gunShooterOg, gunShooterShareTemplate()],
+  ] as const
+) {
+  router.get(
+    route,
+    () =>
+      new Response(template, {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=3600",
+        },
+      }),
+  );
+}
 
 // Every game's rules, from the Markdown file named after it. A slug that is not a game never
 // becomes a file name: `findGame` answers first, and a `404` reads as "not mine" to `compose`,
@@ -250,6 +257,7 @@ export const entryPoints: readonly string[] = [
   // Prefix-free, like the cards: the build mounts the site under the deploy prefix itself.
   routes.tetraDoOg.href().slice(base.length),
   routes.tetraDoPlayer.href().slice(base.length),
+  routes.gunShooterOg.href().slice(base.length),
   ...ogPaths(),
 ];
 
