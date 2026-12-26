@@ -74,7 +74,7 @@ export const gamecenter: GameCenterManifest = {
 
 /** What makes `env(safe-area-inset-*)` report anything other than zero. */
 export const viewport =
-  "width=device-width, initial-scale=1, viewport-fit=cover";
+  "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content";
 
 export default function TetraDoPage(): RemixNode {
   return (
