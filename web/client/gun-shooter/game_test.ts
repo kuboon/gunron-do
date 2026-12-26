@@ -64,7 +64,7 @@ Deno.test("the clock waits for the first operator", () => {
   game.start("D4");
   game.update(5);
   equal(game.left, ROUND);
-  equal(game.enemies.length, 3);
+  equal(game.enemies.length, 1);
   game.press("up");
   game.update(1);
   equal(game.left, ROUND - 1);
@@ -78,7 +78,7 @@ Deno.test("an enemy goes the moment the poses match, and not before", () => {
     game.press(towards(game.course, game.pose, enemy.pose)!);
     equal(game.enemies.includes(enemy), game.pose !== enemy.pose);
     ok(game.enemies.every((e) => e.pose !== game.pose));
-    game.update(0.1);
+    game.update(0.3);
   }
 });
 
@@ -88,7 +88,11 @@ Deno.test("an empty lane is filled, and never with the pose the player is in", (
   for (let i = 0; i < 60; i++) {
     shoot(game);
     game.update(0.3);
-    equal(game.enemies.length, 3);
+    equal(game.enemies.length, game.crowd);
+    deepStrictEqual(
+      game.enemies.map((e) => e.lane).sort(),
+      Array.from({ length: game.crowd }, (_, lane) => lane),
+    );
     ok(game.enemies.every((e) => e.pose !== game.pose));
   }
 });
@@ -178,6 +182,52 @@ Deno.test("an enemy that appears mid-word is judged from where it appeared", () 
     game.press(OPS[(i * 5 + (i >> 2)) % 6]);
     game.update(0.05);
   }
+});
+
+/** Shoots `kills` enemies, each so long after the last. */
+function pace(game: Game, kills: number, wait: number): void {
+  for (let i = 0; i < kills; i++) {
+    game.update(wait);
+    shoot(game);
+  }
+}
+
+Deno.test("enemies come one at a time, until the player is quick enough for more", () => {
+  for (const id of COURSE_IDS) {
+    // Someone who takes their time never has a second one to look at.
+    const slow = new Game({ random: seeded(11) });
+    slow.start(id);
+    pace(slow, 15, 2.6);
+    equal(slow.crowd, 1);
+    // Three running at ×3 or better bring a second; only ×4 or better, a third.
+    const quick = new Game({ random: seeded(11) });
+    quick.start(id);
+    pace(quick, 2, 1.8);
+    equal(quick.crowd, 1);
+    pace(quick, 1, 1.8);
+    equal(quick.crowd, 2);
+    pace(quick, 6, 1.8);
+    equal(quick.crowd, 2);
+    pace(quick, 3, 0.8);
+    equal(quick.crowd, 3);
+    pace(quick, 10, 0.8);
+    equal(quick.crowd, 3);
+  }
+});
+
+Deno.test("an enemy that arrives takes its place with it, down to one", () => {
+  const game = new Game({ random: seeded(12) });
+  game.start("D4");
+  pace(game, 8, 0.5);
+  equal(game.crowd, 3);
+  const sizes: number[] = [];
+  while (game.phase !== "over") {
+    game.update(0.1);
+    for (const e of game.drain()) if (e.type === "crowd") sizes.push(e.size);
+    ok(game.enemies.every((e) => e.lane < game.crowd));
+    equal(new Set(game.enemies.map((e) => e.lane)).size, game.enemies.length);
+  }
+  deepStrictEqual(sizes, [2, 1]);
 });
 
 Deno.test("an enemy that arrives costs time and the chain", () => {

@@ -55,8 +55,8 @@ export interface Region {
 
 /** Where things go, for a field this big. */
 interface Layout extends Region {
-  /** The middle of each lane. */
-  lanes: readonly number[];
+  /** From the middle of one lane to the middle of the next. */
+  gap: number;
   /** An enemy's radius when it arrives; it starts smaller. */
   size: number;
   /** Where an enemy's middle starts, and where it arrives. */
@@ -73,7 +73,9 @@ export type Cue =
   | { type: "op"; op: Op; count: number }
   | { type: "kill"; kills: readonly Kill[]; tier: number; stepped: boolean }
   | { type: "break" }
-  | { type: "breach" };
+  | { type: "breach" }
+  /** One more enemy at once from here on. */
+  | { type: "crowd" };
 
 interface Spinning {
   op: Op;
@@ -88,6 +90,8 @@ interface View {
   doomed: boolean;
   /** Seconds it has been on the screen. */
   age: number;
+  /** The lane it is seen in, on its way to `enemy.lane` when that has changed. */
+  lane: number;
 }
 
 /** Something that lives for a while and then does not. `t` runs from 0 to 1. */
@@ -141,6 +145,8 @@ export class Scene {
   #bump = 0;
   #shown = 0;
   #word: { op: Op; t: number }[] = [];
+  /** How many lanes are seen: `game.crowd`, but for the moment one takes to open or close. */
+  #lanes = 1;
 
   constructor(game: Game, ctx: CanvasRenderingContext2D) {
     this.#game = game;
@@ -173,10 +179,7 @@ export class Scene {
     const top = y + hud * 2.1 + size * 1.15 + 14;
     this.#at = {
       ...field,
-      lanes: Array.from(
-        { length: LANES },
-        (_, i) => mid + (i - (LANES - 1) / 2) * gap,
-      ),
+      gap,
       size,
       top,
       line: Math.max(top + size * 0.4, me.y - r * 1.5 - size * 1.45),
@@ -198,6 +201,7 @@ export class Scene {
     this.#word = [];
     this.#freeze = 0;
     this.#shake = 0;
+    this.#lanes = this.#game.crowd;
   }
 
   /** Takes in what the rules say has happened. */
@@ -208,6 +212,7 @@ export class Scene {
           enemy: event.enemy,
           doomed: false,
           age: 0,
+          lane: event.enemy.lane,
         });
         break;
       case "op":
@@ -237,6 +242,9 @@ export class Scene {
         break;
       case "breach":
         this.#breach(event.enemy);
+        break;
+      case "crowd":
+        if (event.more) this.#whenTurned(() => this.#welcome(event.size));
         break;
       case "over":
         this.#callTime();
@@ -332,7 +340,12 @@ export class Scene {
       this.#wipe.t += dt / 0.4;
       if (this.#wipe.t >= 1) this.#wipe = null;
     }
-    for (const view of this.#views.values()) view.age += dt;
+    const slide = 1 - Math.exp(-dt * 11);
+    this.#lanes += (this.#game.crowd - this.#lanes) * slide;
+    for (const view of this.#views.values()) {
+      view.age += dt;
+      view.lane += (view.enemy.lane - view.lane) * slide;
+    }
     for (const [id, view] of this.#views) {
       if (!view.doomed && !this.#game.enemies.includes(view.enemy)) {
         this.#views.delete(id);
@@ -350,11 +363,17 @@ export class Scene {
     this.#shards = this.#shards.filter((s) => s.t < 1);
   }
 
+  /** The middle of a lane. However many there are, they are centred on the piece. */
+  #laneX(lane: number): number {
+    const { me, gap } = this.#at;
+    return me.x + (lane - (this.#lanes - 1) / 2) * gap;
+  }
+
   #place(enemy: Enemy): { x: number; y: number; r: number } {
-    const { lanes, top, line, size } = this.#at;
+    const { top, line, size } = this.#at;
     const p = clamp(enemy.progress);
     return {
-      x: lanes[enemy.lane],
+      x: this.#laneX(this.#views.get(enemy.id)?.lane ?? enemy.lane),
       y: lerp(top, line, p),
       r: size * lerp(0.82, 1, p),
     };
@@ -408,6 +427,29 @@ export class Scene {
       tier: event.tier,
       stepped: event.stepped,
     });
+  }
+
+  /** One more at once: said between the enemies and the line, where nothing is being read. */
+  #welcome(size: number): void {
+    const { me, top, line, size: r, width } = this.#at;
+    const px = clamp(width * 0.085, 22, 44);
+    const y = lerp(top + r * 1.3, line + r * 1.45, 0.72);
+    this.#add(1.1, (t) => {
+      const ctx = this.#ctx;
+      ctx.globalAlpha = 1 - clamp((t - 0.75) / 0.25);
+      ctx.translate(me.x, y);
+      ctx.scale(pop(clamp(t / 0.14)), pop(clamp(t / 0.14)));
+      ctx.font = font(px);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = px * 0.4;
+      ctx.strokeStyle = PAPER;
+      ctx.strokeText(`敵が ${size} 体に!`, 0, 0);
+      ctx.fillStyle = INK;
+      ctx.fillText(`敵が ${size} 体に!`, 0, 0);
+    });
+    this.cue({ type: "crowd" });
   }
 
   /** Time: the referee's word, over everything. */
@@ -613,25 +655,31 @@ export class Scene {
     ctx.fill();
   }
 
-  /** Three tracks running down to the piece, with chevrons that run with them. */
+  /** A track for each lane, running down to the piece, with chevrons that run with them. */
   #drawLanes(): void {
     const ctx = this.#ctx;
-    const { lanes, size, me } = this.#at;
+    const { size, me } = this.#at;
     const { line } = GROUNDS[this.#ground];
     const wide = size * 1.32;
+    // One that is opening or closing is as wide as it is open.
+    const lanes: (readonly [number, number])[] = [];
+    for (let i = 0; i < LANES; i++) {
+      const open = clamp(this.#lanes - i);
+      if (open > 0.02) lanes.push([this.#laneX(i), open]);
+    }
     const end = this.#height + 40;
     ctx.fillStyle = line;
     ctx.globalAlpha = 0.5;
-    for (const x of lanes) {
-      ctx.fillRect(x - wide, -40, wide * 2, end + 40);
+    for (const [x, open] of lanes) {
+      ctx.fillRect(x - wide * open, -40, wide * open * 2, end + 40);
     }
     ctx.globalAlpha = 1;
     const pitch = size * 1.5;
     const off = (this.#travel * pitch) % pitch;
     ctx.beginPath();
-    for (const x of lanes) {
+    for (const [x, open] of lanes) {
       for (let y = -pitch + off; y < end; y += pitch) {
-        const a = wide * 0.62;
+        const a = wide * 0.62 * open;
         const b = size * 0.42;
         const t = size * 0.24;
         ctx.moveTo(x - a, y);
@@ -652,8 +700,13 @@ export class Scene {
     ctx.fillStyle = this.#ground === 3 ? PAPER : INK;
     ctx.beginPath();
     const { x: left, width } = this.#at;
-    const from = Math.max(left, lanes[0] - wide);
-    const to = Math.min(left + width, lanes[LANES - 1] + wide);
+    // Never shorter than the piece's own ring, which would hide it.
+    const reach = Math.max(
+      wide + this.#at.gap * (this.#lanes - 1) / 2,
+      me.r * 2.4,
+    );
+    const from = Math.max(left, me.x - reach);
+    const to = Math.min(left + width, me.x + reach);
     for (let x = from; x < to; x += 14) ctx.rect(x, y, 8, 3);
     ctx.fill();
   }

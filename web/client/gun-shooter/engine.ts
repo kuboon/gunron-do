@@ -196,6 +196,7 @@ export function start(
     else if (cue.type === "kill") {
       sound.kill(cue.kills[0].word, cue.tier, cue.stepped);
     } else if (cue.type === "break") sound.break();
+    else if (cue.type === "crowd") sound.crowd();
     else sound.breach();
   };
 
