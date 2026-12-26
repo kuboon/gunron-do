@@ -13,7 +13,8 @@
 
 import { type Game, Game as Rules, game } from "./game.ts";
 import { COURSE_IDS, type CourseId, type Op, towards } from "./groups.ts";
-import { type Region, Scene } from "./scene.ts";
+import { GROUNDS } from "./palette.ts";
+import { type Cue, type Region, Scene } from "./scene.ts";
 import { sound } from "./sound.ts";
 
 /** What the island can ask of the engine. */
@@ -69,6 +70,8 @@ export function start(
   const demo = new Rules();
   const stage = new Scene(demo, ctx);
   stage.motion = scene.motion;
+  // The name and the links are printed on it in ink, which the last ground would swallow.
+  stage.darkest = GROUNDS.length - 2;
   let demoAt = 0;
   let demoClock = 0;
   const show = (id: CourseId) => {
@@ -191,14 +194,7 @@ export function start(
 
   // --- sound ---------------------------------------------------------------------------------------
 
-  scene.cue = (cue) => {
-    if (cue.type === "op") sound.op(cue.op);
-    else if (cue.type === "kill") {
-      sound.kill(cue.kills[0].word, cue.tier, cue.stepped);
-    } else if (cue.type === "break") sound.break();
-    else if (cue.type === "crowd") sound.crowd();
-    else sound.breach();
-  };
+  scene.cue = voice;
 
   let phase = game.phase;
   const unsubscribe = game.subscribe(() => {
@@ -207,6 +203,9 @@ export function start(
     if (phase === "ready") scene.reset();
     if (phase === "playing") sound.play(() => game.tier);
     else sound.stop();
+    if (phase === "ready") sound.button(true);
+    if (phase === "paused") sound.button(false);
+    if (phase === "playing" && was === "paused") sound.button(true);
     // The pad comes and goes with the phase, and the field is what it leaves.
     if (was !== phase) requestAnimationFrame(resize);
   });
@@ -218,7 +217,7 @@ export function start(
       view.take(event);
       if (rules !== game) continue;
       if (event.type === "tick") sound.tick(event.left);
-      if (event.type === "over") sound.over(event.best);
+      if (event.type === "over") sound.over();
     }
   };
 
@@ -246,7 +245,7 @@ export function start(
       demo.update(dt);
       feed(demo, stage);
     } else {
-      if (game.phase === "playing") game.update(dt);
+      if (game.phase === "playing") game.advance(dt);
       feed(game, scene);
     }
     draw(dt);
@@ -281,8 +280,40 @@ export function start(
   };
 }
 
+/** What each thing the scene shows sounds like. */
+export function voice(cue: Cue): void {
+  switch (cue.type) {
+    case "op":
+      return sound.op(cue.op);
+    case "spawn":
+      return sound.spawn(cue.steps, cue.pan);
+    case "kill": {
+      // Of those that went together, the longest word is the one to hear.
+      const kill = cue.kills.reduce((a, b) => b.par > a.par ? b : a);
+      return sound.kill({
+        word: kill.word,
+        par: kill.par,
+        clean: kill.clean,
+        speed: kill.speed,
+        together: kill.together,
+        tier: cue.tier,
+        stepped: cue.stepped,
+        pan: cue.pan,
+      });
+    }
+    case "break":
+      return sound.break();
+    case "late":
+      return sound.late(cue.pan);
+    case "breach":
+      return sound.breach(cue.pan);
+    case "crowd":
+      return sound.crowd();
+  }
+}
+
 /** What the pad, or whatever else is marked `data-pad`, leaves of the screen. */
-function free(w: number, h: number, root: HTMLElement): Region {
+export function free(w: number, h: number, root: HTMLElement): Region {
   const box = root.getBoundingClientRect();
   const field = { x: 0, y: 0, width: w, height: h };
   for (const pad of root.querySelectorAll("[data-pad]")) {

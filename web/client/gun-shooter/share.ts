@@ -5,7 +5,7 @@
  * static and has one card per page, so the link goes through [og.kbn.one](https://og.kbn.one/), as
  * テトラ道's does: it is handed this game's template — `server/gun-shooter/share.ts`, published
  * beside the page as `og.json` — and the values to fill it with. A crawler gets a card with the
- * score on it; a person is sent on to the game.
+ * score on it, X gets the round to play inside the post, and a person is sent on to the replay.
  */
 
 /** What a post says about a round. */
@@ -17,6 +17,8 @@ export interface Round {
   kills: number;
   /** The longest chain. */
   chain: number;
+  /** The round itself, as `record.ts` writes it. */
+  rec: string;
 }
 
 /** The part of `location` that says where the game is. */
@@ -46,6 +48,7 @@ export function cardUrl(round: Round, page: Place): string {
   url.searchParams.set("score", round.score.toLocaleString("en"));
   url.searchParams.set("kills", String(round.kills));
   url.searchParams.set("chain", String(round.chain));
+  url.searchParams.set("rec", round.rec);
   return url.href;
 }
 

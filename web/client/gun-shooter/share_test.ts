@@ -10,6 +10,7 @@ const round: Round = {
   score: 35120,
   kills: 61,
   chain: 24,
+  rec: "BBAbc-_9",
 };
 
 Deno.test("the card's link names the template beside the page, and the round", () => {
@@ -25,6 +26,7 @@ Deno.test("the card's link names the template beside the page, and the round", (
       score: "35,120",
       kills: "61",
       chain: "24",
+      rec: "BBAbc-_9",
     });
   }
 });

@@ -45,6 +45,9 @@ const font = (size: number) => FONT.replace("{}", size.toFixed(1));
 /** Seconds one operator takes to be seen, when no other is waiting behind it. */
 const TURN_TIME = 0.13;
 
+/** How far along an enemy is when it is heard coming. */
+const LATE = [0.7, 0.8, 0.88, 0.95] as const;
+
 /** A rectangle of the screen. */
 export interface Region {
   x: number;
@@ -71,9 +74,19 @@ interface Layout extends Region {
 /** What the sounds need to hear of, at the moment it is seen. */
 export type Cue =
   | { type: "op"; op: Op; count: number }
-  | { type: "kill"; kills: readonly Kill[]; tier: number; stepped: boolean }
+  /** An enemy came in, so many operators away. `pan` is where: -1 left, 1 right. */
+  | { type: "spawn"; steps: number; pan: number }
+  | {
+    type: "kill";
+    kills: readonly Kill[];
+    tier: number;
+    stepped: boolean;
+    pan: number;
+  }
   | { type: "break" }
-  | { type: "breach" }
+  /** An enemy is close to the line. */
+  | { type: "late"; pan: number }
+  | { type: "breach"; pan: number }
   /** One more enemy at once from here on. */
   | { type: "crowd" };
 
@@ -90,6 +103,8 @@ interface View {
   doomed: boolean;
   /** Seconds it has been on the screen. */
   age: number;
+  /** How many times its nearness has been sounded. */
+  warned: number;
   /** The lane it is seen in, on its way to `enemy.lane` when that has changed. */
   lane: number;
 }
@@ -120,6 +135,11 @@ export class Scene {
   cue: (cue: Cue) => void = () => {};
   /** How much the screen may move. 0 where less motion was asked for. */
   motion = 1;
+
+  /** Whether the field says how to begin while the clock waits. */
+  prompt = true;
+  /** How far through `GROUNDS` the chain takes it. */
+  darkest = GROUNDS.length - 1;
 
   readonly #game: Game;
   readonly #ctx: CanvasRenderingContext2D;
@@ -212,7 +232,13 @@ export class Scene {
           enemy: event.enemy,
           doomed: false,
           age: 0,
+          warned: 0,
           lane: event.enemy.lane,
+        });
+        this.cue({
+          type: "spawn",
+          steps: this.#game.course.distance[this.#game.pose][event.enemy.pose],
+          pan: this.#pan(this.#place(event.enemy).x),
         });
         break;
       case "op":
@@ -284,7 +310,9 @@ export class Scene {
       .sort((a, b) => a.enemy.progress - b.enemy.progress);
     for (const view of views) this.#drawEnemy(view, bare);
     this.#drawMe(bare);
-    if (!bare && this.#game.phase === "ready") this.#drawPrompt();
+    if (!bare && this.prompt && this.#game.phase === "ready") {
+      this.#drawPrompt();
+    }
     for (const s of this.#shards) this.#drawShard(s);
     for (const e of this.#effects) {
       ctx.save();
@@ -345,6 +373,13 @@ export class Scene {
     for (const view of this.#views.values()) {
       view.age += dt;
       view.lane += (view.enemy.lane - view.lane) * slide;
+      if (
+        !view.doomed && view.warned < LATE.length &&
+        view.enemy.progress > LATE[view.warned]
+      ) {
+        view.warned += 1;
+        this.cue({ type: "late", pan: this.#pan(this.#place(view.enemy).x) });
+      }
     }
     for (const [id, view] of this.#views) {
       if (!view.doomed && !this.#game.enemies.includes(view.enemy)) {
@@ -363,6 +398,11 @@ export class Scene {
     this.#shards = this.#shards.filter((s) => s.t < 1);
   }
 
+  /** Where on the screen something is, as a sound takes it. */
+  #pan(x: number): number {
+    return clamp((x - this.#at.me.x) / Math.max(1, this.#at.gap * 2), -1, 1);
+  }
+
   /** The middle of a lane. However many there are, they are centred on the piece. */
   #laneX(lane: number): number {
     const { me, gap } = this.#at;
@@ -379,7 +419,8 @@ export class Scene {
     };
   }
 
-  #repaint(tier: number): void {
+  #repaint(to: number): void {
+    const tier = Math.min(to, this.darkest);
     if (tier === this.#ground) return;
     this.#wipe = { from: this.#ground, t: 0 };
     this.#ground = tier;
@@ -389,6 +430,7 @@ export class Scene {
     const { course } = this.#game;
     const { me } = this.#at;
     const big = event.kills.some((k) => k.par >= 3 || k.together > 1);
+    const pan = this.#pan(this.#place(event.kills[0].enemy).x);
     for (const kill of event.kills) {
       const at = this.#place(kill.enemy);
       this.#views.delete(kill.enemy.id);
@@ -426,6 +468,7 @@ export class Scene {
       kills: event.kills,
       tier: event.tier,
       stepped: event.stepped,
+      pan,
     });
   }
 
@@ -502,7 +545,7 @@ export class Scene {
         PAPER,
       );
     });
-    this.cue({ type: "breach" });
+    this.cue({ type: "breach", pan: this.#pan(at.x) });
   }
 
   #add(life: number, draw: (t: number) => void): void {

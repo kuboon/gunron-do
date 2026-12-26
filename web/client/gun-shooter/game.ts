@@ -27,6 +27,15 @@ import { type Course, type CourseId, COURSES, type Op, run } from "./groups.ts";
 /** How long a round is, in seconds. The clock starts at the first operator, not before. */
 export const ROUND = 60;
 
+/** The length of one step of the rules, in seconds. `advance` moves time on in whole ones. */
+export const STEP = 1 / 60;
+
+/**
+ * Which rules a round was played by. A recording is the presses and nothing else, so it only comes
+ * out the same under the rules it was made with: raise this with any change to what `Game` does.
+ */
+export const RULES = 1;
+
 /** How many enemies come at once at the most, one to a lane. */
 export const LANES = 3;
 
@@ -186,8 +195,14 @@ const blank = (): Tally => ({
   finest: null,
 });
 
+/** An operator, and the step it was pressed at. */
+export interface Press {
+  tick: number;
+  op: Op;
+}
+
 export interface GameOptions {
-  /** Random numbers in [0, 1). A seeded one makes a round repeatable. */
+  /** Random numbers in [0, 1), which each round's seed is drawn from. */
   random?: () => number;
   /** Where the best scores are kept. `null` keeps none — the title's demonstration. */
   store?: Pick<Storage, "getItem" | "setItem"> | null;
@@ -238,7 +253,15 @@ export class Game {
   /** The operators since the last kill. */
   word: Op[] = [];
   tally: Tally = blank();
+  /** What the round's enemies are drawn from. This and `log` are the whole of it. */
+  seed = 0;
+  /** Steps since the first operator. */
+  ticks = 0;
+  /** Every operator of the round, in order. */
+  log: Press[] = [];
 
+  #seeds: () => number;
+  #owed = 0;
   #random: () => number;
   #store: GameOptions["store"];
   #events: GameEvent[] = [];
@@ -253,7 +276,8 @@ export class Game {
   #hint: { op: Op; enemy: Enemy } | null = null;
 
   constructor(options: GameOptions = {}) {
-    this.#random = options.random ?? Math.random;
+    this.#seeds = options.random ?? Math.random;
+    this.#random = this.#seeds;
     this.#store = options.store ?? null;
   }
 
@@ -284,9 +308,23 @@ export class Game {
     }
   }
 
-  /** Sets a round up. The clock waits for the first operator. */
-  start(id: CourseId = this.course.id): void {
+  /**
+   * Sets a round up. The clock waits for the first operator.
+   *
+   * @param id The course
+   * @param seed What its enemies are drawn from: the same seed and the same presses are the same
+   * round
+   */
+  start(
+    id: CourseId = this.course.id,
+    seed: number = Math.floor(this.#seeds() * 2 ** 32),
+  ): void {
     this.course = COURSES[id];
+    this.seed = seed >>> 0;
+    this.#random = seeded(this.seed);
+    this.ticks = 0;
+    this.log = [];
+    this.#owed = 0;
     this.phase = "ready";
     this.pose = 0;
     this.enemies = [];
@@ -348,12 +386,34 @@ export class Game {
     this.pose = run(this.course, from, [op]);
     this.word.push(op);
     this.tally.ops += 1;
+    this.log.push({ tick: this.ticks, op });
     this.#idle = 0;
     this.#events.push({ type: "op", op, from, to: this.pose });
     const hit = this.enemies.filter((e) => e.pose === this.pose);
     if (hit.length > 0) this.#shoot(hit);
     this.#advise();
     return true;
+  }
+
+  /**
+   * Moves time on as a screen does it: in whole steps, keeping what is left over for next time. A
+   * round played this way comes out the same however the frames fell.
+   *
+   * @param dt Seconds
+   */
+  advance(dt: number): void {
+    this.#owed += dt;
+    while (this.#owed >= STEP) {
+      this.#owed -= STEP;
+      this.step();
+    }
+  }
+
+  /** Moves time on by one step. */
+  step(): void {
+    if (this.phase !== "playing") return;
+    this.ticks += 1;
+    this.update(STEP);
   }
 
   /**

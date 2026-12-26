@@ -23,10 +23,32 @@ import {
   type Op,
   OPS,
 } from "../groups.ts";
-import { LOGO, numberPath, numberWidth, WEIGHT } from "../lettering.ts";
+import {
+  buttonStyle,
+  choicesStyle,
+  coverStyle,
+  figure,
+  FINE,
+  hiddenStyle,
+  mainStyle,
+  OP_NAMES,
+  pairStyle,
+  press,
+  rankStyle,
+  RESULT_AFTER,
+  rootStyle,
+  sheetStyle,
+  sheetTitleStyle,
+  smallStyle,
+  soundButton,
+  speaker,
+  totalStyle,
+} from "../kit.tsx";
+import { LOGO } from "../lettering.ts";
 import { OP_PATHS } from "../op-icon.ts";
 import { BLUE, INK, PAPER, RED, WHITE, YELLOW } from "../palette.ts";
 import { outlineWidth, panels } from "../solid.ts";
+import { record } from "../record.ts";
 import { postUrl } from "../share.ts";
 import { sound } from "../sound.ts";
 
@@ -35,16 +57,6 @@ const LEVELS: Readonly<Record<CourseId, string>> = {
   D4: "やさしい",
   S4: "ふつう",
   A4: "むずかしい",
-};
-
-/** What each key is called, for whoever hears the screen rather than sees it. */
-const OP_NAMES: Readonly<Record<Op, string>> = {
-  left: "左へ回す",
-  right: "右へ回す",
-  up: "上へ回す",
-  down: "下へ回す",
-  ccw: "左にひねる",
-  cw: "右にひねる",
 };
 
 /** The letter each key answers to, beside the arrows. */
@@ -56,9 +68,6 @@ const LETTERS: Readonly<Record<Op, string>> = {
   down: "S",
   right: "D",
 };
-
-/** How long the field has to itself after time is called, before the result covers it. */
-const RESULT_AFTER = 1300;
 
 export const GunArena = clientEntry(
   import.meta.url,
@@ -73,13 +82,17 @@ export const GunArena = clientEntry(
         setTimeout(() => {
           if (game.phase !== "over" || handle.signal.aborted) return;
           settled = true;
+          sound.result(game.score > game.best);
           handle.update();
         }, RESULT_AFTER);
       }
       handle.update();
     });
+    // M turns it on and off without the game having changed.
+    const unhear = sound.subscribe(() => handle.update());
     handle.signal.addEventListener("abort", () => {
       unsubscribe();
+      unhear();
       engine?.stop();
       engine = null;
     }, { once: true });
@@ -153,7 +166,7 @@ export const GunArena = clientEntry(
           </div>
 
           {phase === "title"
-            ? title(engine, begin)
+            ? title(engine, begin, () => handle.update())
             : (
               <div mix={padStyle} data-pad="bottom">
                 {OPS.map(key)}
@@ -228,7 +241,11 @@ export const GunArena = clientEntry(
 );
 
 /** The title: the name, one line, and the three courses. The field between them plays itself. */
-function title(engine: Engine | null, begin: (id: CourseId) => void) {
+function title(
+  engine: Engine | null,
+  begin: (id: CourseId) => void,
+  changed: () => void,
+) {
   return (
     <>
       <div mix={bannerStyle} data-pad="top">
@@ -280,6 +297,7 @@ function title(engine: Engine | null, begin: (id: CourseId) => void) {
           );
         })}
       </div>
+      <div mix={switchStyle}>{speaker(changed)}</div>
     </>
   );
 }
@@ -365,6 +383,7 @@ function result() {
                   score,
                   kills: tally.kills,
                   chain: tally.longest,
+                  rec: record(game),
                 },
                 globalThis.location,
               )}
@@ -383,41 +402,6 @@ function result() {
         </div>
       </div>
     </div>
-  );
-}
-
-function soundButton(changed: () => void) {
-  return (
-    <button
-      type="button"
-      mix={[
-        buttonStyle,
-        on("click", () => {
-          sound.toggle();
-          changed();
-        }),
-      ]}
-    >
-      {sound.muted ? "音を出す" : "音を消す"}
-    </button>
-  );
-}
-
-/** A number in the field's own numerals. */
-function figure(text: string, color: string) {
-  const width = numberWidth(text, 1);
-  return (
-    <svg
-      viewBox={`-0.1 -0.05 ${(width + 0.2).toFixed(2)} 1.2`}
-      aria-hidden="true"
-    >
-      <path
-        d={numberPath(text)}
-        fill="none"
-        stroke={color}
-        stroke-width={WEIGHT}
-      />
-    </svg>
   );
 }
 
@@ -449,40 +433,9 @@ function picture(course: Course) {
 
 // --- styles -----------------------------------------------------------------
 
-const font =
-  '"Hiragino Sans", "Noto Sans JP", "BIZ UDPGothic", "Yu Gothic", system-ui, sans-serif';
-
 /** A low, wide screen — a phone on its side — has no room under the field, so the keys go beside. */
 const LOW = "@media (orientation: landscape) and (max-height: 32rem)";
-const FINE = "@media (hover: hover) and (pointer: fine)";
-
-const rootStyle = css({
-  position: "relative",
-  width: "100%",
-  height: "100%",
-  overflow: "hidden",
-  background: PAPER,
-  color: INK,
-  fontFamily: font,
-  fontWeight: 800,
-  userSelect: "none",
-  WebkitUserSelect: "none",
-  WebkitTapHighlightColor: "transparent",
-});
-
 const stageStyle = css({ position: "absolute", inset: 0, touchAction: "none" });
-
-/** Everything that can be pressed: paper, an ink line, and a hard shadow it is pushed down onto. */
-const press = {
-  font: "inherit",
-  color: INK,
-  background: PAPER,
-  border: `3px solid ${INK}`,
-  borderRadius: "0.7rem",
-  boxShadow: `4px 4px 0 ${INK}`,
-  cursor: "pointer",
-  "&:focus-visible": { outline: `4px solid ${YELLOW}`, outlineOffset: "2px" },
-} as const;
 
 const padStyle = css({
   position: "absolute",
@@ -600,6 +553,15 @@ const chooserStyle = css({
     minHeight: "60svh",
   },
 });
+/** In the corner, on the links' line. */
+const switchStyle = css({
+  position: "absolute",
+  right: "max(0.8rem, env(safe-area-inset-right))",
+  bottom: "max(0.5rem, env(safe-area-inset-bottom))",
+  // As tall as that line has room for.
+  transform: "scale(.8)",
+  transformOrigin: "100% 100%",
+});
 const courseStyle = css({
   ...press,
   display: "grid",
@@ -623,50 +585,6 @@ const groupStyle = css({
   fontVariantNumeric: "tabular-nums",
 });
 
-const coverStyle = css({
-  position: "absolute",
-  inset: 0,
-  display: "grid",
-  // `safe`: a sheet taller than the screen keeps its top on it, and scrolls.
-  placeItems: "safe center",
-  padding: "1rem",
-  overflow: "auto",
-  background: "rgba(28, 25, 48, 0.45)",
-});
-const sheetStyle = css({
-  width: "min(100%, 25rem)",
-  padding: "1.4rem 1.3rem 1.5rem",
-  textAlign: "center",
-  background: PAPER,
-  border: `4px solid ${INK}`,
-  borderRadius: "1rem",
-  boxShadow: `8px 8px 0 ${INK}`,
-  animation: "gs-sheet .28s cubic-bezier(.2, 1.5, .4, 1)",
-  "@keyframes gs-sheet": {
-    from: { transform: "translateY(2rem) rotate(-2deg) scale(.9)", opacity: 0 },
-    to: { transform: "none", opacity: 1 },
-  },
-  "@media (prefers-reduced-motion: reduce)": { animation: "none" },
-});
-const sheetTitleStyle = css({ margin: "0 0 1rem", fontSize: "1.5rem" });
-const smallStyle = css({ margin: 0, fontSize: "0.8rem", lineHeight: 1.6 });
-const rankStyle = css({
-  margin: "0.1rem 0 0.6rem",
-  fontSize: "clamp(3rem, 15vw, 4.2rem)",
-  lineHeight: 1.1,
-  fontWeight: 900,
-});
-const totalStyle = css({
-  margin: "0 0 0.5rem",
-  "& svg": { height: "2.7rem", maxWidth: "100%", display: "inline-block" },
-});
-const hiddenStyle = css({
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-});
 const factsStyle = css({
   display: "grid",
   gridTemplateColumns: "repeat(3, 1fr)",
@@ -695,30 +613,8 @@ const wordStyle = css({
   gap: "0.2rem",
   "& svg": { width: "1.6rem", height: "1.6rem", display: "block" },
 });
-const choicesStyle = css({ display: "grid", gap: "0.7rem" });
-const buttonStyle = css({
-  ...press,
-  padding: "0.65rem 1rem",
-  fontSize: "0.95rem",
-  "&:active": {
-    transform: "translate(3px, 3px)",
-    boxShadow: `1px 1px 0 ${INK}`,
-  },
-});
-/** Two lesser choices side by side, so the sheet is no taller for having both. */
-const pairStyle = css({
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr",
-  gap: "0.7rem",
-  "& > *": { paddingInline: "0.3rem" },
-});
 const postStyle = css({
   background: INK,
   color: PAPER,
   textDecoration: "none",
-});
-const mainStyle = css({
-  background: YELLOW,
-  fontSize: "1.25rem",
-  padding: "0.8rem 1rem",
 });
