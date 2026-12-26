@@ -13,11 +13,16 @@
  * courses are played with the same six keys, and what a key does on each is the turn of that solid
  * which goes the way the key points:
  *
- * |      | tile (D₄)                | tetrahedron (A₄)                      | cube (S₄)       |
- * | ---- | ------------------------ | ------------------------------------- | --------------- |
- * | ← →  | half turn, over sideways | half turn: front corner ⇄ left / right | quarter turn    |
- * | ↑ ↓  | half turn, over endways  | half turn: front corner ⇄ top          | quarter turn    |
- * | ↺ ↻  | quarter turn, flat       | third of a turn, flat                  | quarter turn    |
+ * |      | tile (D₄)                | tetrahedron (A₄)                         | cube (S₄)    |
+ * | ---- | ------------------------ | ---------------------------------------- | ------------ |
+ * | ← →  | half turn, over sideways | third of a turn, about the top corner    | quarter turn |
+ * | ↑ ↓  | half turn, over endways  | half turn: front corner ⇄ top            | quarter turn |
+ * | ↺ ↻  | quarter turn, flat       | third of a turn, about the front corner  | quarter turn |
+ *
+ * The tetrahedron's ← and → were half turns too, swapping the front corner with the left or the
+ * right one. Those are about slanted axes, so nothing rolled the way the key pointed, and it played
+ * harder than the cube. About the top corner, the front one goes where the key says, and the two
+ * keys undo each other.
  *
  * Everything the rules need — the elements, what each key does to each element, and how many
  * presses lie between any two poses — is worked out here once, at load.
@@ -46,7 +51,7 @@ export const OPS: readonly Op[] = ["ccw", "up", "cw", "left", "down", "right"];
 export type CourseId = "D4" | "A4" | "S4";
 
 /** The courses, easiest first. */
-export const COURSE_IDS: readonly CourseId[] = ["D4", "A4", "S4"];
+export const COURSE_IDS: readonly CourseId[] = ["D4", "S4", "A4"];
 
 /** One face of a solid. */
 export interface Face {
@@ -133,7 +138,12 @@ function tetrahedron(): Face[] {
   return CORNERS.map((_, i) => face(CORNERS.filter((_, j) => j !== i), i));
 }
 
-/** The cube: front, back, top, bottom, right, left. */
+/**
+ * The cube, as a die: a face's colour is one less than its pips.
+ *
+ * Opposite faces add up to seven, and 1, 2, 3 go round anticlockwise about the corner they share —
+ * which is the corner at the viewer in the resting pose, so that is what the resting die shows.
+ */
 function cube(): Face[] {
   const a = 0.62;
   const side = (n: Vec3, u: Vec3, color: number): Face => {
@@ -146,20 +156,21 @@ function cube(): Face[] {
     return face([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], color);
   };
   return [
-    side(Z, X, 0),
-    side([0, 0, -1], X, 1),
-    side(Y, X, 2),
-    side([0, -1, 0], X, 3),
-    side(X, Y, 4),
-    side([-1, 0, 0], Y, 5),
+    side(Z, X, 1),
+    side([0, 0, -1], X, 4),
+    side(Y, X, 0),
+    side([0, -1, 0], X, 5),
+    side(X, Y, 2),
+    side([-1, 0, 0], Y, 3),
   ];
 }
 
-/** Half a turn about the middle of the edge between the front corner and another. */
-function swap(corner: number): Vec3 {
-  const [a, b] = [CORNERS[0], CORNERS[corner]];
-  return normalize([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-}
+/** The middle of the edge between the front corner and the top: half a turn about it swaps them. */
+const FRONT_TOP: Vec3 = normalize([
+  CORNERS[0][0] + CORNERS[1][0],
+  CORNERS[0][1] + CORNERS[1][1],
+  CORNERS[0][2] + CORNERS[1][2],
+]);
 
 /**
  * Closes a course's operators into a group, and tabulates it.
@@ -241,10 +252,10 @@ export const COURSES: Readonly<Record<CourseId, Course>> = {
     ...flat(4),
   }),
   A4: course("A4", "A₄", "三角すい", tetrahedron(), {
-    left: { axis: swap(2), angle: Math.PI },
-    right: { axis: swap(3), angle: -Math.PI },
-    up: { axis: swap(1), angle: Math.PI },
-    down: { axis: swap(1), angle: -Math.PI },
+    left: { axis: CORNERS[1], angle: -TAU / 3 },
+    right: { axis: CORNERS[1], angle: TAU / 3 },
+    up: { axis: FRONT_TOP, angle: Math.PI },
+    down: { axis: FRONT_TOP, angle: -Math.PI },
     ...flat(3),
   }),
   S4: course("S4", "S₄", "さいころ", cube(), {

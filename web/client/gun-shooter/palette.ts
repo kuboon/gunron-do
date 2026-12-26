@@ -20,12 +20,18 @@ export const WHITE = "#fffdf7";
 export const FACE_INKS = {
   D4: [RED, BLUE],
   A4: [RED, YELLOW, GREEN, BLUE],
-  S4: [RED, BLUE, YELLOW, GREEN, WHITE, PINK],
+  // One to six, so that the pairs facing each other are white and pink, red and blue, yellow and green.
+  S4: [WHITE, RED, YELLOW, GREEN, BLUE, PINK],
 } as const;
 
-/** The mark printed on a face of each ink, dark on the light ones and light on the dark. */
+/**
+ * The mark printed on a face of each ink, dark on the light ones and light on the dark.
+ *
+ * White is the die's one, and a Japanese die's one is red.
+ */
 export function markInk(ink: string): string {
-  return ink === YELLOW || ink === PINK || ink === WHITE ? INK : WHITE;
+  if (ink === WHITE) return RED;
+  return ink === YELLOW || ink === PINK ? INK : WHITE;
 }
 
 /** The field's ground and the ink its lines are drawn in, for each step of the chain's ×. */

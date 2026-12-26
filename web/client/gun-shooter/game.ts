@@ -7,7 +7,11 @@
  * between two poses.
  *
  * A round is sixty seconds, and an enemy that goes is replaced at once, so there is always something
- * to shoot and nothing sets the pace but the player. That is what the score measures:
+ * to shoot and nothing sets the pace but the player. It begins with one enemy at a time, which is all
+ * there is to look at; a player who keeps shooting quickly is sent two at once, and then three, and
+ * one that gets through takes a place away again.
+ *
+ * What the score measures:
  *
  * - **what was composed**: the fewest operators between the two poses, worth more than their sum;
  * - **how fast**: a multiplier that starts at ×5 with every kill and drains towards ×1;
@@ -23,8 +27,17 @@ import { type Course, type CourseId, COURSES, type Op, run } from "./groups.ts";
 /** How long a round is, in seconds. The clock starts at the first operator, not before. */
 export const ROUND = 60;
 
-/** How many enemies come at once, one to a lane. */
+/** How many enemies come at once at the most, one to a lane. */
 export const LANES = 3;
+
+/**
+ * What it takes to be sent one more enemy at once: this many kills running, each worth at least
+ * this speed. The first is from one to two, the second from two to three.
+ */
+export const CROWD_STEPS = [
+  { kills: 3, speed: 3 },
+  { kills: 3, speed: 4 },
+] as const;
 
 /** What an enemy getting through costs, in seconds. */
 export const BREACH_COST = 3;
@@ -74,8 +87,9 @@ export function rankOf(
   };
 }
 
-/** Seconds a lane stays empty after its enemy goes. */
+/** Seconds a lane stays empty after its enemy goes — less when there is no other to look at. */
 const REFILL = 0.22;
+const REFILL_ALONE = 0.08;
 
 /** How often a new enemy copies one already on the field, once the round is under way. */
 const TWIN_CHANCE = 0.12;
@@ -102,6 +116,7 @@ const GUIDED_KILLS = 4;
 /** An enemy. */
 export interface Enemy {
   id: number;
+  /** Which lane it is in. Moves up by one if a lane before it closes. */
   lane: number;
   /** Its pose, as an index into the course's elements. It does not change. */
   pose: number;
@@ -140,6 +155,8 @@ export type GameEvent =
   /** A chain ended: by a kill that took the long way round, or by an enemy arriving. */
   | { type: "break"; chain: number; why: "detour" | "breach" }
   | { type: "breach"; enemy: Enemy }
+  /** From now on so many come at once: one more than before, or one fewer. */
+  | { type: "crowd"; size: number; more: boolean }
   /** One of the last seconds of the round. */
   | { type: "tick"; left: number }
   | { type: "over"; best: boolean };
@@ -208,6 +225,8 @@ export class Game {
   /** The player's pose. */
   pose = 0;
   enemies: Enemy[] = [];
+  /** How many enemies come at once just now. They are in the lanes 0 up to this. */
+  crowd = 1;
   score = 0;
   /** The best this course has seen, before this round. */
   best = 0;
@@ -225,6 +244,8 @@ export class Game {
   #events: GameEvent[] = [];
   #listeners = new Set<() => void>();
   #refill: number[] = [];
+  /** Quick kills in a row, towards the next of `CROWD_STEPS`. */
+  #quick = 0;
   #nextId = 1;
   #idle = 0;
   #anchor = 0;
@@ -280,9 +301,11 @@ export class Game {
     this.#idle = 0;
     this.#anchor = 0;
     this.#guided = this.best === 0;
-    this.#refill = Array.from({ length: LANES }, () => 0);
-    // The middle lane first and closest, one operator away: the first thing a round asks is easy.
-    for (const lane of [1, 0, 2]) this.#spawn(lane, lane === 1 ? 1 : null);
+    this.crowd = 1;
+    this.#quick = 0;
+    this.#refill = [0];
+    // One operator away: the first thing a round asks is easy.
+    this.#spawn(0, 1);
     this.#advise();
     this.#emit();
   }
@@ -354,7 +377,7 @@ export class Game {
       if (enemy.progress >= 1) this.#breach(enemy);
     }
 
-    for (let lane = 0; lane < LANES; lane++) {
+    for (let lane = 0; lane < this.crowd; lane++) {
       if (this.enemies.some((e) => e.lane === lane)) continue;
       this.#refill[lane] -= dt;
       if (this.#refill[lane] <= 0) this.#spawn(lane);
@@ -429,7 +452,9 @@ export class Game {
     tally.longest = Math.max(tally.longest, this.chain);
 
     this.enemies = this.enemies.filter((e) => !hit.includes(e));
-    for (const e of hit) this.#refill[e.lane] = REFILL;
+    for (const e of hit) {
+      this.#refill[e.lane] = this.crowd === 1 ? REFILL_ALONE : REFILL;
+    }
     this.#rebase();
     if (broken >= CHAIN_STEPS[1]) {
       this.#events.push({ type: "break", chain: broken, why: "detour" });
@@ -440,6 +465,19 @@ export class Game {
       tier: this.tier,
       stepped: this.tier > before,
     });
+    this.#hurry(clean ? speed : 0);
+  }
+
+  /** Counts a kill towards one more enemy at once. */
+  #hurry(speed: number): void {
+    if (this.crowd >= LANES) return;
+    const step = CROWD_STEPS[this.crowd - 1];
+    this.#quick = speed >= step.speed ? this.#quick + 1 : 0;
+    if (this.#quick < step.kills) return;
+    this.#quick = 0;
+    this.crowd += 1;
+    this.#refill.push(REFILL);
+    this.#events.push({ type: "crowd", size: this.crowd, more: true });
   }
 
   /** From here, every enemy's shortest word is counted afresh. */
@@ -455,13 +493,22 @@ export class Game {
 
   #breach(enemy: Enemy): void {
     this.enemies = this.enemies.filter((e) => e !== enemy);
-    this.#refill[enemy.lane] = REFILL * 2;
     this.left = Math.max(0, this.left - BREACH_COST);
     if (this.chain >= CHAIN_STEPS[1]) {
       this.#events.push({ type: "break", chain: this.chain, why: "breach" });
     }
     this.chain = 0;
+    this.#quick = 0;
     this.#events.push({ type: "breach", enemy });
+    if (this.crowd === 1) {
+      this.#refill[enemy.lane] = REFILL * 2;
+      return;
+    }
+    // Its lane closes, and the ones past it move up.
+    this.crowd -= 1;
+    this.#refill.splice(enemy.lane, 1);
+    for (const e of this.enemies) if (e.lane > enemy.lane) e.lane -= 1;
+    this.#events.push({ type: "crowd", size: this.crowd, more: false });
   }
 
   #spawn(lane: number, distance: number | null = null): void {

@@ -166,6 +166,14 @@ class Sound {
     }
   }
 
+  /** One more enemy at once: two drums, going up. */
+  crowd(): void {
+    const at = this.#now() + 0.12;
+    this.#drum(at, 0.5, 1.3);
+    this.#drum(at + 0.11, 0.6, 1.7);
+    [12, 17].forEach((s, i) => this.#pluck(note(s), 0.18, at + i * 0.11, 0.4));
+  }
+
   /** A chain lost. */
   break(): void {
     this.#tone({ type: "sawtooth", from: 220, to: 70, dur: 0.3, gain: 0.14 });

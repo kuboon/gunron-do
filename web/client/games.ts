@@ -46,7 +46,7 @@ export const games: readonly Game[] = [
     tagline: "敵とおなじ向きに回せ。60 秒、演算子を速く組むほど高得点。",
     description:
       "手元の立体を 6 つの演算子で回し、迫ってくる敵とおなじ向きにした瞬間に撃ち抜く 60 秒勝負。" +
-      "手を多く組むほど、速いほど、むだがないほど高得点。群は D₄・A₄・S₄ の 3 コース。",
+      "手を多く組むほど、速いほど、むだがないほど高得点。群は D₄・S₄・A₄ の 3 コース。",
     href: routes.gunShooter.href(),
     rulesHref: routes.rules.href({ game: "gun-shooter" }),
   },
