@@ -45,6 +45,7 @@ import * as Home from "../client/pages/index.tsx";
 import * as TetraDo from "../client/tetra-do/page.tsx";
 import * as TetraDoPlayer from "../client/tetra-do/player.tsx";
 import * as GunShooter from "../client/gun-shooter/page.tsx";
+import * as GunShooterPlayer from "../client/gun-shooter/player.tsx";
 import * as SciAmerican2008 from "../client/sci-american-2008/page.tsx";
 import RulesPage from "../client/pages/rules.tsx";
 
@@ -178,6 +179,10 @@ router.get(
 );
 router.get(routes.gunShooter, pageAction(routes.gunShooter, GunShooter));
 router.get(
+  routes.gunShooterPlayer,
+  pageAction(routes.gunShooterPlayer, GunShooterPlayer, routes.gunShooter),
+);
+router.get(
   routes.sciAmerican2008,
   pageAction(routes.sciAmerican2008, SciAmerican2008),
 );
@@ -258,6 +263,7 @@ export const entryPoints: readonly string[] = [
   routes.tetraDoOg.href().slice(base.length),
   routes.tetraDoPlayer.href().slice(base.length),
   routes.gunShooterOg.href().slice(base.length),
+  routes.gunShooterPlayer.href().slice(base.length),
   ...ogPaths(),
 ];
 

@@ -38,20 +38,29 @@ const VARS: Readonly<Record<string, string>> = {
 /**
  * The template, as the service reads it.
  *
- * `url` is where a person is sent, and has to be absolute; a build that was not told where it
- * deploys leaves it out.
+ * `player` is what X plays in the post, and `url` is where a person is sent: the same replay, so
+ * both show the round the picture is of. They have to be absolute; a build that was not told where
+ * it deploys leaves them out. `rec` is not among `VARS`, because only those go on to the picture's
+ * address and the picture has no use for it.
  *
  * @returns The template JSON
  */
 export function shareTemplate(): string {
+  const replay = siteUrl
+    ? `${
+      new URL(routes.gunShooterPlayer.href(), siteUrl.origin).href
+    }?rec={{rec}}`
+    : null;
   return `${
     JSON.stringify(
       {
         vars: VARS,
         fonts: [`${FAMILY}:${WEIGHT}`],
-        ...(siteUrl
-          ? { url: new URL(routes.gunShooter.href(), siteUrl.origin).href }
-          : {}),
+        ...(replay === null ? {} : {
+          url: replay,
+          // The size X's own examples use; a larger one can fall back to a plain picture.
+          player: { url: replay, width: 480, height: 480 },
+        }),
         og: {
           site_name: SITE_NAME,
           type: "website",

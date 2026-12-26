@@ -149,9 +149,14 @@ web/
       op-icon.ts     # the six operators' signs
       palette.ts     # the inks
       sound.ts       # every sound and the beat, synthesised
+      record.ts      # a round as a string for a link, and playing it again
+      replay.ts      # a recording on the screen: the scene and the sounds, with nobody at the keys
       share.ts       # the link that posts a score to X
+      kit.tsx        # the sheet, the buttons and the figures both screens are made of
+      player.tsx     # the replay's page, which X frames in a post
       islands/
         gun-arena.tsx  # the canvas's box, the six keys, the title and the result
+        gun-replay.tsx # a posted round: the field, the keys lighting up, the sheets around it
     sci-american-2008/  # M₁₂, M₂₄ and Dotto, the three puzzles from Scientific American
       page.tsx       # the page: where they come from, and one island
       moves.ts       # the moves as data — permutations, and Dotto's table and its four ops
@@ -290,6 +295,18 @@ social card are all drawn from it.
 The rules never wait for the picture. A press changes the pose, and shoots, at
 once; `scene.ts` then turns the piece through every operator in order, faster the
 more are queued, and shows a kill when the turn that made it ends.
+
+A round is a function of three things: the course, the seed its enemies are drawn
+from, and which key was pressed at which sixtieth of a second. `Game.advance`
+moves the rules on in whole steps however the frames fall, so `record.ts` writes
+down just those three — about two characters a key — and playing the link again
+is playing the game. **Any change to what `Game` does breaks the recordings
+already posted**, so raise `RULES` in `game.ts` with it: an old link then says it
+cannot be played, instead of showing a different round.
+
+`sound.ts` keeps what matters in an effect between 300 Hz and 4 kHz, because a
+phone's speaker has little below that, and pushes the beat down for a moment
+under a shot. On an iPhone the silent switch silences it, which is left as it is.
 
 One thing about handing a box to code the island does not render: give the box a
 fixed child. `@remix-run/ui`'s reconciler empties an element whose rendered
@@ -528,8 +545,9 @@ are carried on to the image URL, so a recording — which the picture never show
 
 群シューター posts a score the same way: `server/gun-shooter/share.ts` is the
 template, served at `/gun-shooter/og.json`, and `client/gun-shooter/share.ts`
-builds the link and X's composer around it. A round there is not recorded, so
-its link carries numbers only and sends a person to the game.
+builds the link and X's composer around it. Both a person and X's player are
+sent to `/gun-shooter/player?rec=…`, which is the replay with a way into the
+game.
 
 ## X の Player Card
 
@@ -550,6 +568,13 @@ og.kbn.one の `/share` で、テンプレートの `player` に書いた
 - 確かめ方: `curl -sA Twitterbot/1.0 '<共有URL>' | grep twitter:` と、同じ
   `sandbox` を付けた iframe でプレイヤーのページを開く。X はカードを強くキャッシュ
   するので、直したあとは `?v=2` のようにクエリを変えて貼り直す。
+
+群シューターもおなじ仕組みで、ページは `/gun-shooter/player?rec=…`
+（`client/gun-shooter/player.tsx`）。ちがうのは次の点。
+
+- 勝手には始まらない。再生ボタンのタップがそのまま音の許可になる。枠が画面の外へ
+  流れたら一時停止する。
+- 点数は URL を信じず、`rec` を実際に再生して出す。
 
 ## GameCenter
 
