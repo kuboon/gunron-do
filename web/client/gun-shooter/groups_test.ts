@@ -72,26 +72,54 @@ Deno.test("every operator lands the solid on itself", () => {
   }
 });
 
-Deno.test("opposite keys undo each other, but for ← and → on the tetrahedron", () => {
+Deno.test("opposite keys undo each other", () => {
   const pairs: [Op, Op][] = [["left", "right"], ["up", "down"], ["ccw", "cw"]];
   for (const c of courses) {
     for (const [a, b] of pairs) {
-      if (c.id === "A4" && a === "left") continue;
       c.elements.forEach((_, g) => equal(run(c, g, [a, b]), g));
     }
   }
-  // There the three half turns and `e` are Klein's four-group: any two make the third, in either order.
-  const { A4 } = COURSES;
-  equal(run(A4, 0, ["left", "right"]), run(A4, 0, ["up"]));
-  equal(run(A4, 0, ["right", "left"]), run(A4, 0, ["up"]));
-  equal(run(A4, 0, ["right", "up"]), run(A4, 0, ["left"]));
   const orders = courses.map((c) => OPS.map((op) => orderOf(c, op)));
   deepStrictEqual(orders, [
     // ↺ ↑ ↻ ← ↓ →
     [4, 2, 4, 2, 2, 2],
-    [3, 2, 3, 2, 2, 2],
+    [3, 2, 3, 3, 2, 3],
     [4, 4, 4, 4, 4, 4],
   ]);
+});
+
+Deno.test("the front goes the way the key points", () => {
+  // What is nearest the viewer at rest: the tile's face, the tetrahedron's corner, the cube's face.
+  const front: Vec3 = [0, 0, 1];
+  for (const c of [COURSES.A4, COURSES.S4]) {
+    const to = (op: Op) => rotate(c.elements[c.next[op][0]], front);
+    ok(to("right")[0] > 0.5, `${c.id} →`);
+    ok(to("left")[0] < -0.5, `${c.id} ←`);
+    ok(to("up")[1] > 0.5, `${c.id} ↑`);
+  }
+  // And the tetrahedron's top stays put while it goes round.
+  const { A4 } = COURSES;
+  const top: Vec3 = [0, (2 * Math.SQRT2) / 3, -1 / 3];
+  for (const op of ["left", "right"] as const) {
+    const [x, y, z] = rotate(A4.elements[A4.next[op][0]], top);
+    ok(Math.hypot(x - top[0], y - top[1], z - top[2]) < 1e-9, op);
+  }
+});
+
+Deno.test("the relations the rules page gives", () => {
+  const same = (c: typeof courses[number], a: Op[], b: Op[]) =>
+    c.elements.forEach((_, g) => equal(run(c, g, a), run(c, g, b)));
+  const { D4, A4, S4 } = COURSES;
+  same(D4, ["left"], ["right"]);
+  same(D4, ["up"], ["down"]);
+  // The tile's two flips and the half twist are, with `e`, Klein's four-group.
+  same(D4, ["left", "up"], ["ccw", "ccw"]);
+  same(D4, ["up", "left"], ["ccw", "ccw"]);
+  same(D4, ["left", "ccw", "ccw"], ["up"]);
+  same(A4, ["ccw", "ccw"], ["cw"]);
+  same(A4, ["right", "right"], ["left"]);
+  same(A4, ["up"], ["down"]);
+  same(S4, ["right", "right", "right"], ["left"]);
 });
 
 Deno.test("order matters: → then ↻ is not ↻ then →", () => {

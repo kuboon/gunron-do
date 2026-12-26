@@ -13,11 +13,16 @@
  * courses are played with the same six keys, and what a key does on each is the turn of that solid
  * which goes the way the key points:
  *
- * |      | tile (D₄)                | tetrahedron (A₄)                      | cube (S₄)       |
- * | ---- | ------------------------ | ------------------------------------- | --------------- |
- * | ← →  | half turn, over sideways | half turn: front corner ⇄ left / right | quarter turn    |
- * | ↑ ↓  | half turn, over endways  | half turn: front corner ⇄ top          | quarter turn    |
- * | ↺ ↻  | quarter turn, flat       | third of a turn, flat                  | quarter turn    |
+ * |      | tile (D₄)                | tetrahedron (A₄)                         | cube (S₄)    |
+ * | ---- | ------------------------ | ---------------------------------------- | ------------ |
+ * | ← →  | half turn, over sideways | third of a turn, about the top corner    | quarter turn |
+ * | ↑ ↓  | half turn, over endways  | half turn: front corner ⇄ top            | quarter turn |
+ * | ↺ ↻  | quarter turn, flat       | third of a turn, about the front corner  | quarter turn |
+ *
+ * The tetrahedron's ← and → were half turns too, swapping the front corner with the left or the
+ * right one. Those are about slanted axes, so nothing rolled the way the key pointed, and it played
+ * harder than the cube. About the top corner, the front one goes where the key says, and the two
+ * keys undo each other.
  *
  * Everything the rules need — the elements, what each key does to each element, and how many
  * presses lie between any two poses — is worked out here once, at load.
@@ -155,11 +160,12 @@ function cube(): Face[] {
   ];
 }
 
-/** Half a turn about the middle of the edge between the front corner and another. */
-function swap(corner: number): Vec3 {
-  const [a, b] = [CORNERS[0], CORNERS[corner]];
-  return normalize([a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-}
+/** The middle of the edge between the front corner and the top: half a turn about it swaps them. */
+const FRONT_TOP: Vec3 = normalize([
+  CORNERS[0][0] + CORNERS[1][0],
+  CORNERS[0][1] + CORNERS[1][1],
+  CORNERS[0][2] + CORNERS[1][2],
+]);
 
 /**
  * Closes a course's operators into a group, and tabulates it.
@@ -241,10 +247,10 @@ export const COURSES: Readonly<Record<CourseId, Course>> = {
     ...flat(4),
   }),
   A4: course("A4", "A₄", "三角すい", tetrahedron(), {
-    left: { axis: swap(2), angle: Math.PI },
-    right: { axis: swap(3), angle: -Math.PI },
-    up: { axis: swap(1), angle: Math.PI },
-    down: { axis: swap(1), angle: -Math.PI },
+    left: { axis: CORNERS[1], angle: -TAU / 3 },
+    right: { axis: CORNERS[1], angle: TAU / 3 },
+    up: { axis: FRONT_TOP, angle: Math.PI },
+    down: { axis: FRONT_TOP, angle: -Math.PI },
     ...flat(3),
   }),
   S4: course("S4", "S₄", "さいころ", cube(), {
