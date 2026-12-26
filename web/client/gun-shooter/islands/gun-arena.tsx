@@ -557,7 +557,10 @@ const chooserStyle = css({
 const switchStyle = css({
   position: "absolute",
   right: "max(0.8rem, env(safe-area-inset-right))",
-  bottom: "max(0.4rem, env(safe-area-inset-bottom))",
+  bottom: "max(0.5rem, env(safe-area-inset-bottom))",
+  // As tall as that line has room for.
+  transform: "scale(.8)",
+  transformOrigin: "100% 100%",
 });
 const courseStyle = css({
   ...press,

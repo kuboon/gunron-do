@@ -36,7 +36,6 @@ import {
   sheetTitleStyle,
   signButtonStyle,
   smallStyle,
-  soundButton,
   speaker,
   totalStyle,
 } from "../kit.tsx";
@@ -190,7 +189,6 @@ export const GunReplay = clientEntry(
                     >
                       最初から
                     </button>
-                    {soundButton(redraw)}
                   </div>
                 </div>
               </div>
