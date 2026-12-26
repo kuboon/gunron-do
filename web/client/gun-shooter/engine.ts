@@ -13,6 +13,7 @@
 
 import { type Game, Game as Rules, game } from "./game.ts";
 import { COURSE_IDS, type CourseId, type Op, towards } from "./groups.ts";
+import { GROUNDS } from "./palette.ts";
 import { type Cue, type Region, Scene } from "./scene.ts";
 import { sound } from "./sound.ts";
 
@@ -69,6 +70,8 @@ export function start(
   const demo = new Rules();
   const stage = new Scene(demo, ctx);
   stage.motion = scene.motion;
+  // The name and the links are printed on it in ink, which the last ground would swallow.
+  stage.darkest = GROUNDS.length - 2;
   let demoAt = 0;
   let demoClock = 0;
   const show = (id: CourseId) => {

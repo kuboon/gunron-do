@@ -138,6 +138,8 @@ export class Scene {
 
   /** Whether the field says how to begin while the clock waits. */
   prompt = true;
+  /** How far through `GROUNDS` the chain takes it. */
+  darkest = GROUNDS.length - 1;
 
   readonly #game: Game;
   readonly #ctx: CanvasRenderingContext2D;
@@ -417,7 +419,8 @@ export class Scene {
     };
   }
 
-  #repaint(tier: number): void {
+  #repaint(to: number): void {
+    const tier = Math.min(to, this.darkest);
     if (tier === this.#ground) return;
     this.#wipe = { from: this.#ground, t: 0 };
     this.#ground = tier;
