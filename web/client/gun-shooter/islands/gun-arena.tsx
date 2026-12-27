@@ -379,7 +379,7 @@ function result() {
             </button>
             <button
               type="button"
-              mix={[buttonStyle, on("click", () => game.leave())]}
+              mix={[buttonStyle, tightStyle, on("click", () => game.leave())]}
             >
               コースをえらぶ
             </button>
@@ -641,8 +641,11 @@ const nextStyle = css({
   display: "grid",
   gridTemplateColumns: "1.4fr 1fr",
   gap: "0.7rem",
-  "& > *": { paddingInline: "0.3rem" },
-  "& > :last-child": { fontSize: "clamp(0.78rem, 3.6vw, 0.95rem)" },
+});
+/** Small enough for its words to stay on one line there. */
+const tightStyle = css({
+  paddingInline: 0,
+  fontSize: "clamp(0.78rem, 3.6vw, 0.95rem)",
 });
 /**
  * The row's buttons, printed like the others.
