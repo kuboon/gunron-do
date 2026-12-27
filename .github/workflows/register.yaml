@@ -1,13 +1,13 @@
 name: register
 
-# Tells GameCenter (https://ga-cen.kbn.one) to re-read テトラ道's manifest.
+# Tells GameCenter (https://ga-cen.kbn.one) to re-read each game's manifest.
 #
 # The hub reads the manifest from the published page itself, so this runs after
 # the pages workflow has deployed main rather than beside it: on the same push,
 # the two would race, and the hub could read the page before the deploy that
 # changed it. No secret and no checkout — the page's URL is what vouches for it.
 #
-# The first run answers 202: the author approves the URL once at
+# A game's first run answers 202: the author approves its URL once at
 # https://ga-cen.kbn.one/dev, and every run after that goes straight through.
 #
 # `@main` because kuboon/game-center has no `v1` tag yet (only `main`). Move to
@@ -27,7 +27,11 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [tetra-do, gun-shooter]
     steps:
       - uses: kuboon/game-center/action@main
         with:
-          url: https://gunron-do.kbn.one/tetra-do
+          url: https://gunron-do.kbn.one/${{ matrix.game }}

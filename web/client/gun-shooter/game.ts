@@ -75,7 +75,7 @@ export const RANKS = [
   "名人",
 ] as const;
 
-const GRADES: Readonly<Record<CourseId, readonly number[]>> = {
+export const GRADES: Readonly<Record<CourseId, readonly number[]>> = {
   D4: [0, 5e3, 15e3, 40e3, 80e3, 130e3, 200e3, 300e3, 450e3],
   A4: [0, 4e3, 12e3, 30e3, 65e3, 110e3, 170e3, 260e3, 400e3],
   S4: [0, 2e3, 6e3, 15e3, 35e3, 70e3, 120e3, 200e3, 320e3],
@@ -669,13 +669,16 @@ export class Game {
 }
 
 /**
- * The game on the screen. One instance, shared by the island and the engine, which are compiled as
- * one graph. The storage is looked up only when it is used: this module is also loaded on the
- * server, to render the page.
+ * The browser's storage, looked up only when it is used: this module is also loaded on the server,
+ * to render the page.
  */
-export const game = new Game({
-  store: {
-    getItem: (key) => globalThis.localStorage?.getItem(key) ?? null,
-    setItem: (key, value) => globalThis.localStorage?.setItem(key, value),
-  },
-});
+export const shelf: Pick<Storage, "getItem" | "setItem"> = {
+  getItem: (key) => globalThis.localStorage?.getItem(key) ?? null,
+  setItem: (key, value) => globalThis.localStorage?.setItem(key, value),
+};
+
+/**
+ * The game on the screen. One instance, shared by the island and the engine, which are compiled as
+ * one graph.
+ */
+export const game = new Game({ store: shelf });

@@ -54,6 +54,7 @@ import { outlineWidth, panels } from "../solid.ts";
 import { record } from "../record.ts";
 import { cardUrl } from "../share.ts";
 import { sound } from "../sound.ts";
+import { unlocks } from "../unlocks.ts";
 
 /** How each course is introduced. */
 const LEVELS: Readonly<Record<CourseId, string>> = {
@@ -93,9 +94,14 @@ export const GunArena = clientEntry(
     });
     // M turns it on and off without the game having changed.
     const unhear = sound.subscribe(() => handle.update());
+    // What is waiting is only ever shown on the result.
+    const unwatch = unlocks.subscribe(() => {
+      if (settled) handle.update();
+    });
     handle.signal.addEventListener("abort", () => {
       unsubscribe();
       unhear();
+      unwatch();
       engine?.stop();
       engine = null;
     }, { once: true });
@@ -106,6 +112,7 @@ export const GunArena = clientEntry(
       root = host.parentElement!;
       refuseZoomGestures(host, handle.signal);
       engine = start(host, root, handle.signal);
+      unlocks.start();
       // The best scores live in the browser, so the server could not have written them.
       handle.update();
     }
@@ -396,6 +403,7 @@ function result() {
             },
             globalThis.location,
           ))}
+          {claim()}
         </div>
       </div>
     </div>
@@ -425,6 +433,22 @@ function shareRow(url: string) {
     >
       <span hidden />
     </div>
+  );
+}
+
+/**
+ * The way to record what was earned on GameCenter, while anything is waiting. A player who came in
+ * from the hub has it recorded already, and sees nothing here.
+ */
+function claim() {
+  const href = unlocks.claimUrl;
+  if (href === null) return null;
+  return (
+    <p mix={smallStyle}>
+      <a mix={claimStyle} href={href}>
+        実績を GameCenter に記録する（{unlocks.pending}件）
+      </a>
+    </p>
   );
 }
 
@@ -641,6 +665,11 @@ const nextStyle = css({
   display: "grid",
   gridTemplateColumns: "1.4fr 1fr",
   gap: "0.7rem",
+});
+const claimStyle = css({
+  color: INK,
+  textDecoration: "underline",
+  textUnderlineOffset: "0.2em",
 });
 /** Small enough for its words to stay on one line there. */
 const tightStyle = css({

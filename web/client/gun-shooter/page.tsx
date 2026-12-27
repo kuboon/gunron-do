@@ -10,8 +10,10 @@
 
 import { css, type RemixNode } from "@remix-run/ui";
 
+import { GAMECENTER_AUTHOR, type GameCenterManifest } from "../gamecenter.ts";
 import { findGame } from "../games.ts";
 import { routes } from "../routes.ts";
+import { ACHIEVEMENTS, GAMECENTER_ID } from "./achievements.ts";
 import { GunArena } from "./islands/gun-arena.tsx";
 import { GROUNDS, INK } from "./palette.ts";
 
@@ -30,6 +32,20 @@ export const hydrate = true;
 /** The screen is the game. */
 export const chrome = "bare" as const;
 export const background: string = GROUNDS[0].ground;
+
+/**
+ * The game as GameCenter reads it. The icon is named relative to this page, which is how the hub
+ * resolves it, so a preview deploy shows its own copy.
+ */
+export const gamecenter: GameCenterManifest = {
+  $schema: "https://ga-cen.kbn.one/schema/gamecenter.json",
+  id: GAMECENTER_ID,
+  author: GAMECENTER_AUTHOR,
+  title: game.title,
+  description: game.tagline,
+  icon: "static/gun-shooter.svg",
+  achievements: ACHIEVEMENTS,
+};
 
 /** What makes `env(safe-area-inset-*)` report anything other than zero. */
 export const viewport =
