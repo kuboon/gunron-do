@@ -94,7 +94,7 @@ export const GunArena = clientEntry(
     });
     // M turns it on and off without the game having changed.
     const unhear = sound.subscribe(() => handle.update());
-    // What is waiting is only ever shown on the result.
+    // What came of the grades is only ever shown on the result.
     const unwatch = unlocks.subscribe(() => {
       if (settled) handle.update();
     });
@@ -403,7 +403,7 @@ function result() {
             },
             globalThis.location,
           ))}
-          {claim()}
+          {recorded()}
         </div>
       </div>
     </div>
@@ -437,17 +437,32 @@ function shareRow(url: string) {
 }
 
 /**
- * The way to record what was earned on GameCenter, while anything is waiting. A player who came in
- * from the hub has it recorded already, and sees nothing here.
+ * What came of the grades on GameCenter: those it has answered that it recorded, and a link for those
+ * still waiting. Nothing at all when there is no new grade.
  */
-function claim() {
+function recorded() {
+  const { recorded, failed } = unlocks.news;
   const href = unlocks.claimUrl;
-  if (href === null) return null;
+  if (recorded.length === 0 && href === null) return null;
   return (
-    <p mix={smallStyle}>
-      <a mix={claimStyle} href={href}>
-        実績を GameCenter に記録する（{unlocks.pending}件）
-      </a>
+    <p mix={smallStyle} role="status">
+      {recorded.length > 0
+        ? (
+          <span mix={lineStyle}>
+            GameCenter に実績を記録しました（{recorded.join("・")}）
+          </span>
+        )
+        : null}
+      {failed && href !== null
+        ? <span mix={lineStyle}>GameCenter に自動で記録できませんでした</span>
+        : null}
+      {href !== null
+        ? (
+          <a mix={claimStyle} href={href}>
+            実績を GameCenter に記録する（{unlocks.pending}件）
+          </a>
+        )
+        : null}
     </p>
   );
 }
@@ -666,6 +681,7 @@ const nextStyle = css({
   gridTemplateColumns: "1.4fr 1fr",
   gap: "0.7rem",
 });
+const lineStyle = css({ display: "block" });
 const claimStyle = css({
   color: INK,
   textDecoration: "underline",

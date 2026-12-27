@@ -1,5 +1,5 @@
 /**
- * Telling GameCenter which grades the player has reached.
+ * Telling GameCenter which grades the player has reached, and the player what came of it.
  *
  * It watches `game`, the one round on the screen that a player's own hands are playing. The title's
  * demonstration and a posted replay are other instances of `Game`, so neither can earn anything.
@@ -15,8 +15,8 @@
 import { GameCenter } from "@kuboon/game-center-sdk";
 
 import { gameCenterId } from "../gamecenter.ts";
-import { earnedBy, GAMECENTER_ID } from "./achievements.ts";
-import { type Game, game, shelf } from "./game.ts";
+import { ACHIEVEMENTS, earnedBy, GAMECENTER_ID } from "./achievements.ts";
+import { type Game, game, type Phase, shelf } from "./game.ts";
 import { COURSE_IDS } from "./groups.ts";
 
 /** Where the keys already handed to the SDK are kept. */
@@ -25,14 +25,24 @@ const STORAGE_KEY = "gun-shooter:unlocks";
 /** What is asked of the SDK. */
 export type Center = Pick<
   GameCenter,
-  "unlock" | "claimUrl" | "pending" | "ready"
+  "unlock" | "claimUrl" | "pending" | "ready" | "player" | "achievements"
 >;
+
+/** What has come of the grades since the last result was read. */
+export interface News {
+  /** The grades the hub has answered for, the lowest first. */
+  recorded: readonly string[];
+  /** Whether it should have recorded one by itself, and did not. */
+  failed: boolean;
+}
 
 export class Unlocks {
   readonly #game: Game;
   readonly #store: typeof shelf;
   #center: Center | null = null;
   #sent = new Set<string>();
+  #recorded = new Set<string>();
+  #failed = false;
   #listeners = new Set<() => void>();
 
   /**
@@ -58,17 +68,47 @@ export class Unlocks {
     this.#center = connect();
     this.#sent = new Set(this.#read());
 
-    // The best scores kept here from before are rounds that were played, too.
+    let was: Phase = this.#game.phase;
+    this.#game.subscribe(() => {
+      const { phase, course, score } = this.#game;
+      if (phase === "over") this.#send(earnedBy(course.id, score));
+      else if (was === "over") {
+        // The result has been read. What came in on the title is kept for the next one.
+        this.#recorded.clear();
+        this.#failed = false;
+      }
+      was = phase;
+    });
+    void this.#catchUp(this.#center);
+  }
+
+  /** Settles what was earned before this page was opened. */
+  async #catchUp(center: Center): Promise<void> {
+    const waiting = center.pending.map(({ key }) => key);
+    // The SDK sends its own queue on the way up, when it has a token to send it with.
+    await center.ready;
+    const left = new Set(center.pending.map(({ key }) => key));
+    for (const key of waiting) if (!left.has(key)) this.#recorded.add(key);
+
+    // What the hub has from another device is not news on this one.
+    for (const { key, unlocked } of await center.achievements() ?? []) {
+      if (unlocked) this.#sent.add(key);
+    }
+    // The best scores kept here are rounds that were played, too.
     for (const id of COURSE_IDS) {
       const best = this.#game.bestOf(id);
       if (best > 0) this.#send(earnedBy(id, best));
     }
-    this.#game.subscribe(() => {
-      const { phase, course, score } = this.#game;
-      if (phase === "over") this.#send(earnedBy(course.id, score));
-    });
-    // The SDK sends its own queue on the way up, when it has a token to send it with.
-    void this.#center.ready.then(() => this.#emit());
+    this.#emit();
+  }
+
+  /** What there is to tell the player on the result. */
+  get news(): News {
+    return {
+      recorded: ACHIEVEMENTS.filter(({ key }) => this.#recorded.has(key))
+        .map(({ title }) => title),
+      failed: this.#failed,
+    };
   }
 
   /** Where the player records everything waiting, or `null` when nothing is. */
@@ -81,7 +121,7 @@ export class Unlocks {
     return this.#center?.pending.length ?? 0;
   }
 
-  /** Is told when what is waiting may have changed. */
+  /** Is told when what is waiting, or the news, may have changed. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -93,8 +133,12 @@ export class Unlocks {
       this.#sent.add(key);
       // Written down only once the SDK has it, recorded or queued: a page closed before that would
       // otherwise lose it.
-      void this.#center!.unlock(key).then(() => {
+      const center = this.#center!;
+      void center.unlock(key).then(({ recorded }) => {
         this.#write(key);
+        if (recorded) this.#recorded.add(key);
+        // Only a player the hub sent here was promised it. For anyone else the link is the way.
+        else if (center.player !== null) this.#failed = true;
         this.#emit();
       });
     }

@@ -610,7 +610,8 @@ already gives, 入門 to 名人, one each whichever course they were reached on:
 `client/gun-shooter/achievements.ts` takes the names and the scores from
 `game.ts` and adds a key and points. `unlocks.ts` beside it hands them to the SDK
 when a round ends, a grade with every one below it. It watches the one `Game`
-that is being played by hand, so a replay earns nothing.
+that is being played by hand, so a replay earns nothing. Its result sheet also
+says which grades the hub has answered that it recorded, or that it could not.
 
 The SDK keeps one launch token per origin, and both games are on this one. A
 player who came in for one and went on to the other sends the second's keys with

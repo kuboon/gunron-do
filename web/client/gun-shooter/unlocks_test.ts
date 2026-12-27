@@ -15,6 +15,8 @@ function queue(): Center & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
+    player: null,
+    achievements: () => Promise.resolve(null),
     unlock(key) {
       asked.push(key);
       return Promise.resolve({ recorded: false, pending: asked.length });
@@ -26,6 +28,44 @@ function queue(): Center & { asked: string[] } {
     ready: Promise.resolve(),
   };
 }
+
+/** An SDK for a player the hub sent here. */
+function launched(
+  { has = [], queued = [] }: { has?: string[]; queued?: string[] } = {},
+) {
+  const hub = { has: new Set(has), up: true };
+  let waiting = [...queued];
+  const center: Center = {
+    player: { name: "kuboon" },
+    unlock(key) {
+      if (hub.up) hub.has.add(key);
+      else waiting.push(key);
+      return Promise.resolve({ recorded: hub.up, pending: waiting.length });
+    },
+    claimUrl: () => waiting.length > 0 ? `claim#${waiting}` : null,
+    get pending() {
+      return waiting.map((key) => ({ key, score: null }));
+    },
+    ready: Promise.resolve().then(() => {
+      for (const key of waiting) hub.has.add(key);
+      waiting = [];
+    }),
+    achievements: () =>
+      Promise.resolve(
+        ACHIEVEMENTS.map((a) => ({
+          ...a,
+          unlocked: hub.has.has(a.key),
+          pending: false,
+          unlockedAt: null,
+          score: null,
+        })),
+      ),
+  };
+  return { hub, center };
+}
+
+/** Lets everything asked of an SDK be answered. */
+const settle = () => new Promise((done) => setTimeout(done, 0));
 
 function shelf(best: Record<string, number> = {}) {
   const kept = new Map(
@@ -96,7 +136,7 @@ Deno.test("a finished round earns its grade once, and an unfinished one nothing"
   deepStrictEqual(center.asked, first);
 
   // The page opened again, by a player who has recorded them all.
-  await Promise.resolve();
+  await settle();
   const later = queue();
   new Unlocks(game, store).start(() => later);
   game.start("D4");
@@ -116,9 +156,73 @@ Deno.test("another game's round — a replay's, the title's — earns nothing", 
   equal(unlocks.claimUrl, null);
 });
 
-Deno.test("the best scores already kept count from the start", () => {
+Deno.test("the best scores already kept count from the start", async () => {
   const center = queue();
   const store = shelf({ D4: 6000, S4: 35000 });
   new Unlocks(new Game({ store }), store).start(() => center);
+  await settle();
   deepStrictEqual(center.asked, earnedBy("S4", 35000));
+});
+
+Deno.test("a grade is news once the hub has answered, until the next round", async () => {
+  const game = new Game({ random: () => 0.5 });
+  const unlocks = new Unlocks(game, shelf());
+  unlocks.start(() => launched().center);
+  await settle();
+  deepStrictEqual(unlocks.news, { recorded: [], failed: false });
+
+  game.start("D4");
+  finish(game, 0.9);
+  deepStrictEqual(unlocks.news.recorded, []);
+  await settle();
+  const grades = RANKS.slice(0, earnedBy("D4", game.score).length);
+  deepStrictEqual(unlocks.news, { recorded: grades, failed: false });
+  equal(unlocks.claimUrl, null);
+
+  // The same grade again is not.
+  game.start("D4");
+  deepStrictEqual(unlocks.news.recorded, []);
+  finish(game, 0.9);
+  await settle();
+  deepStrictEqual(unlocks.news.recorded, []);
+});
+
+Deno.test("what was recorded on the title is kept for the first result", async () => {
+  const store = shelf({ S4: 6000 });
+  const game = new Game({ random: () => 0.5, store });
+  const unlocks = new Unlocks(game, store);
+  const { center } = launched({ has: ["nyumon"], queued: ["kyu_5"] });
+  unlocks.start(() => center);
+  await settle();
+  game.start("D4");
+  game.press("up");
+  while (game.phase !== "over") game.update(0.5);
+  await settle();
+  // 入門 was there already; 五級 was waiting here, and 三級 is the best score's.
+  deepStrictEqual(unlocks.news.recorded, ["五級", "三級"]);
+});
+
+Deno.test("a hub that does not answer is said to have failed, and leaves the link", async () => {
+  const game = new Game({ random: () => 0.5 });
+  const unlocks = new Unlocks(game, shelf());
+  const { hub, center } = launched();
+  unlocks.start(() => center);
+  await settle();
+  hub.up = false;
+  game.start("D4");
+  finish(game, 0.9);
+  await settle();
+  deepStrictEqual(unlocks.news, { recorded: [], failed: true });
+  notEqual(unlocks.claimUrl, null);
+});
+
+Deno.test("a player who opened the game directly is only offered the link", async () => {
+  const game = new Game({ random: () => 0.5 });
+  const unlocks = new Unlocks(game, shelf());
+  unlocks.start(() => queue());
+  game.start("D4");
+  finish(game, 0.9);
+  await settle();
+  deepStrictEqual(unlocks.news, { recorded: [], failed: false });
+  notEqual(unlocks.claimUrl, null);
 });
