@@ -152,6 +152,8 @@ web/
       record.ts      # a round as a string for a link, and playing it again
       replay.ts      # a recording on the screen: the scene and the sounds, with nobody at the keys
       share.ts       # the link a finished round is shared by
+      achievements.ts  # the grades, as GameCenter's achievements
+      unlocks.ts     # telling GameCenter which of them were reached
       kit.tsx        # the sheet, the buttons and the figures both screens are made of
       player.tsx     # the replay's page, which X frames in a post
       islands/
@@ -182,6 +184,7 @@ web/
     static/
       app.css        # tokens, document defaults, the cascade layer order
       favicon.svg
+      gun-shooter.svg  # 群シューター's icon on GameCenter
   server/
     deno.json        # lib: deno.ns — plus the tasks and their permission sets
     router.ts        # the wiring — routes to pages, plus the rest of the site
@@ -602,8 +605,21 @@ keys already earned are remembered on the device too, because without a token
 the SDK cannot ask the hub what it already has, and would otherwise offer the
 same achievement after every round.
 
-`.github/workflows/register.yaml` tells the hub to re-read the page after each
-deploy of `main`. The very first run is answered "pending" until the author
+群シューター does the same with fewer parts. Its achievements are the grades it
+already gives, 入門 to 名人, one each whichever course they were reached on:
+`client/gun-shooter/achievements.ts` takes the names and the scores from
+`game.ts` and adds a key and points. `unlocks.ts` beside it hands them to the SDK
+when a round ends, a grade with every one below it. It watches the one `Game`
+that is being played by hand, so a replay earns nothing.
+
+The SDK keeps one launch token per origin, and both games are on this one. A
+player who came in for one and went on to the other sends the second's keys with
+the first's token, so **no two games here may share an achievement's key**: the
+hub would record it in the wrong game. An unknown key only waits for the claim
+link. `unlocks_test.ts` holds 群シューター's to that.
+
+`.github/workflows/register.yaml` tells the hub to re-read each game's page after
+a deploy of `main`. The very first run is answered "pending" until the author
 approves the URL at https://ga-cen.kbn.one/dev; after that, a push is enough.
 
 ## Markdown content
