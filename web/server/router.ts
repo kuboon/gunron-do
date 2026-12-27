@@ -252,7 +252,8 @@ router.map(`${base}/og/*path`, ({ request }) => serveOgImage(request));
  *
  * The social cards are the exception, and the reason this is a list rather than just `/`: nothing
  * on the site links to one. An `og:image` is an absolute URL meant for someone else's server, so a
- * crawler that followed it would be leaving — the build is told about them instead.
+ * crawler that followed it would be leaving — the build is told about them instead. 群シューター's icon
+ * is another: only its GameCenter manifest names it, for the hub to show.
  *
  * It is down here rather than up with the other exports because a card is registered as its page's
  * route is wired, and this reads the register.
@@ -264,6 +265,7 @@ export const entryPoints: readonly string[] = [
   routes.tetraDoPlayer.href().slice(base.length),
   routes.gunShooterOg.href().slice(base.length),
   routes.gunShooterPlayer.href().slice(base.length),
+  `/${GunShooter.gamecenter.icon}`,
   ...ogPaths(),
 ];
 

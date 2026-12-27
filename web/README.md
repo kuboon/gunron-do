@@ -610,13 +610,18 @@ already gives, 入門 to 名人, one each whichever course they were reached on:
 `client/gun-shooter/achievements.ts` takes the names and the scores from
 `game.ts` and adds a key and points. `unlocks.ts` beside it hands them to the SDK
 when a round ends, a grade with every one below it. It watches the one `Game`
-that is being played by hand, so a replay earns nothing.
+that is being played by hand, so a replay earns nothing. Its result sheet also
+says which grades the hub has answered that it recorded, or that it could not.
 
 The SDK keeps one launch token per origin, and both games are on this one. A
 player who came in for one and went on to the other sends the second's keys with
 the first's token, so **no two games here may share an achievement's key**: the
 hub would record it in the wrong game. An unknown key only waits for the claim
 link. `unlocks_test.ts` holds 群シューター's to that.
+
+A manifest's `icon` is a file no page links to, unless it is the site's own
+favicon, so the crawl does not find it: name it in `entryPoints` in
+`server/router.ts`, as 群シューター's is.
 
 `.github/workflows/register.yaml` tells the hub to re-read each game's page after
 a deploy of `main`. The very first run is answered "pending" until the author
