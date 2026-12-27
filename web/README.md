@@ -151,7 +151,7 @@ web/
       sound.ts       # every sound and the beat, synthesised
       record.ts      # a round as a string for a link, and playing it again
       replay.ts      # a recording on the screen: the scene and the sounds, with nobody at the keys
-      share.ts       # the link that posts a score to X
+      share.ts       # the link a finished round is shared by
       kit.tsx        # the sheet, the buttons and the figures both screens are made of
       player.tsx     # the replay's page, which X frames in a post
       islands/
@@ -543,11 +543,11 @@ That also makes a preview deploy share its own template and its own board.
 are carried on to the image URL, so a recording — which the picture never shows
 — goes to the board and no further.
 
-群シューター posts a score the same way: `server/gun-shooter/share.ts` is the
+群シューター shares a round the same way: `server/gun-shooter/share.ts` is the
 template, served at `/gun-shooter/og.json`, and `client/gun-shooter/share.ts`
-builds the link and X's composer around it. Both a person and X's player are
-sent to `/gun-shooter/player?rec=…`, which is the replay with a way into the
-game.
+builds the link that the `<share-buttons>` on its result sheet hand out. Both a
+person and X's player are sent to `/gun-shooter/player?rec=…`, which is the
+replay with a way into the game.
 
 ## X の Player Card
 

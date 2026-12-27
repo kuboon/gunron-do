@@ -10,6 +10,10 @@
  * What takes room from the field says so with `data-pad`; the engine lays the field out in the rest.
  */
 
+import {
+  createShareButtons,
+  type ShareButtonsElement,
+} from "@kuboon/share-element";
 import { clientEntry, css, type Handle, on, ref } from "@remix-run/ui";
 
 import { refuseZoomGestures } from "../../gestures.ts";
@@ -32,7 +36,6 @@ import {
   hiddenStyle,
   mainStyle,
   OP_NAMES,
-  pairStyle,
   press,
   rankStyle,
   RESULT_AFTER,
@@ -49,7 +52,7 @@ import { OP_PATHS } from "../op-icon.ts";
 import { BLUE, INK, PAPER, RED, WHITE, YELLOW } from "../palette.ts";
 import { outlineWidth, panels } from "../solid.ts";
 import { record } from "../record.ts";
-import { postUrl } from "../share.ts";
+import { cardUrl } from "../share.ts";
 import { sound } from "../sound.ts";
 
 /** How each course is introduced. */
@@ -367,31 +370,13 @@ function result() {
           )
           : null}
         <div mix={choicesStyle}>
-          <button
-            type="button"
-            mix={[buttonStyle, mainStyle, on("click", () => game.start())]}
-          >
-            もう一回
-          </button>
-          <div mix={pairStyle}>
-            <a
-              mix={[buttonStyle, postStyle]}
-              href={postUrl(
-                {
-                  course: course.shape,
-                  rank: rank.name,
-                  score,
-                  kills: tally.kills,
-                  chain: tally.longest,
-                  rec: record(game),
-                },
-                globalThis.location,
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
+          <div mix={nextStyle}>
+            <button
+              type="button"
+              mix={[buttonStyle, mainStyle, on("click", () => game.start())]}
             >
-              X に投稿
-            </a>
+              もう一回
+            </button>
             <button
               type="button"
               mix={[buttonStyle, on("click", () => game.leave())]}
@@ -399,8 +384,46 @@ function result() {
               コースをえらぶ
             </button>
           </div>
+          <p mix={smallStyle}>この回のリプレイをシェア</p>
+          {shareRow(cardUrl(
+            {
+              course: course.shape,
+              rank: rank.name,
+              score,
+              kills: tally.kills,
+              chain: tally.longest,
+              rec: record(game),
+            },
+            globalThis.location,
+          ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * `@kuboon/share-element`'s row, sharing this round's link rather than the page's address.
+ *
+ * It is a custom element, which the JSX here has no name for, so it is made and put in by hand. The
+ * hidden child is what keeps it: a box with none of the island's own is emptied on a redraw.
+ *
+ * @param url What the buttons share
+ */
+function shareRow(url: string) {
+  return (
+    <div
+      mix={[
+        shareStyle,
+        ref((node) => {
+          let row = node.querySelector<ShareButtonsElement>("share-buttons");
+          if (row === null) node.append(row = createShareButtons());
+          row.url = url;
+        }),
+      ]}
+      data-rmx-preserve-dom
+    >
+      <span hidden />
     </div>
   );
 }
@@ -613,8 +636,40 @@ const wordStyle = css({
   gap: "0.2rem",
   "& svg": { width: "1.6rem", height: "1.6rem", display: "block" },
 });
-const postStyle = css({
-  background: INK,
-  color: PAPER,
-  textDecoration: "none",
+/** The next round, and beside it the way back to the courses. */
+const nextStyle = css({
+  display: "grid",
+  gridTemplateColumns: "1.4fr 1fr",
+  gap: "0.7rem",
+  "& > *": { paddingInline: "0.3rem" },
+  "& > :last-child": { fontSize: "clamp(0.78rem, 3.6vw, 0.95rem)" },
+});
+/**
+ * The row's buttons, printed like the others.
+ *
+ * `!important`, because the package's own defaults are in no cascade layer and so outrank every
+ * mixin. `display` is left to the package: it is what folds the row into the share sheet on a phone.
+ */
+const shareStyle = css({
+  "& .share-buttons": { gap: "0.6rem !important" },
+  "& .share-buttons__button": {
+    flex: "1 1 0 !important",
+    padding: "0.6rem 0 !important",
+    color: `${INK} !important`,
+    background: `${PAPER} !important`,
+    border: `3px solid ${INK} !important`,
+    borderRadius: "0.7rem !important",
+    boxShadow: `3px 3px 0 ${INK}`,
+  },
+  "& .share-buttons__button:active": {
+    transform: "translate(2px, 2px)",
+    boxShadow: `1px 1px 0 ${INK}`,
+  },
+  "& .share-buttons__button:focus-visible": {
+    outline: `4px solid ${YELLOW}`,
+    outlineOffset: "2px",
+  },
+  [FINE]: {
+    "& .share-buttons__button:hover": { background: `${YELLOW} !important` },
+  },
 });

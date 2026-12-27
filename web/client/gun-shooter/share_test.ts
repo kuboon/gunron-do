@@ -2,7 +2,7 @@
 
 import { deepStrictEqual, equal } from "node:assert/strict";
 
-import { cardUrl, postUrl, type Round } from "./share.ts";
+import { cardUrl, type Round } from "./share.ts";
 
 const round: Round = {
   course: "さいころ",
@@ -36,15 +36,4 @@ Deno.test("a preview posts its own template", () => {
     cardUrl(round, { host: "example.com", pathname: "/pr/gun-shooter" }),
   );
   equal(url.searchParams.get("tmpl"), "example.com/pr/gun-shooter/og.json");
-});
-
-Deno.test("the post carries the score in words and the card's link whole", () => {
-  const page = { host: "example.com", pathname: "/gun-shooter" };
-  const url = new URL(postUrl(round, page));
-  equal(url.origin + url.pathname, "https://x.com/intent/post");
-  equal(
-    url.searchParams.get("text"),
-    "群シューターのさいころで 35,120 点、初段!",
-  );
-  equal(url.searchParams.get("url"), cardUrl(round, page));
 });
