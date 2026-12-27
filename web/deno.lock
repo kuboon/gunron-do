@@ -5,8 +5,7 @@
     "jsr:@kuboon/bgm@0.1": "0.1.0",
     "jsr:@kuboon/game-center-sdk@0.4": "0.4.0",
     "jsr:@kuboon/md@0.7": "0.7.0",
-    "jsr:@kuboon/qrcode-gen@0.1": "0.1.0",
-    "jsr:@kuboon/share-element@0.7": "0.7.0",
+    "jsr:@kuboon/share-element@~0.6.1": "0.6.1",
     "jsr:@remix-kbn/assets-deno@0.8": "0.8.0",
     "jsr:@remix-kbn/ssg@*": "0.12.0",
     "jsr:@remix-kbn/ssg@0.12": "0.12.0",
@@ -73,14 +72,8 @@
         "npm:unist-util-visit"
       ]
     },
-    "@kuboon/qrcode-gen@0.1.0": {
-      "integrity": "6d496db08a440a7cca5acad837b97f32b1f974cae83ad7c336c434cca2df5ed6"
-    },
-    "@kuboon/share-element@0.7.0": {
-      "integrity": "d6adbc027e34bf5a07767f5a6f0120202436696cab8d9acbca1c8255ed3cef0c",
-      "dependencies": [
-        "jsr:@kuboon/qrcode-gen"
-      ]
+    "@kuboon/share-element@0.6.1": {
+      "integrity": "8235c6485c4424c16408cce7a27b1c175905c44d39d1082ee625be1b3c691649"
     },
     "@remix-kbn/assets-deno@0.8.0": {
       "integrity": "10a28591c2f775a370e7353989cc4d12e702a9df0f9e953c6e01ec83a64ce706",
@@ -1762,7 +1755,7 @@
       "jsr:@kuboon/bgm@0.1",
       "jsr:@kuboon/game-center-sdk@0.4",
       "jsr:@kuboon/md@0.7",
-      "jsr:@kuboon/share-element@0.7",
+      "jsr:@kuboon/share-element@~0.6.1",
       "jsr:@remix-kbn/assets-deno@0.8",
       "jsr:@remix-kbn/ssg@0.12",
       "jsr:@std/front-matter@^1.0.9",

@@ -14,7 +14,7 @@
   "imports": {
     "@kuboon/bgm": "jsr:@kuboon/bgm@^0.1.0",
     "@kuboon/game-center-sdk": "jsr:@kuboon/game-center-sdk@^0.4.0",
-    "@kuboon/share-element": "jsr:@kuboon/share-element@^0.7.0",
+    "@kuboon/share-element": "jsr:@kuboon/share-element@^0.6.1",
     "@remix-run/fetch-router": "npm:@remix-run/fetch-router@^0.22.2",
     "@remix-run/render-middleware": "npm:@remix-run/render-middleware@^0.3.2",
     "@remix-run/ui": "npm:@remix-run/ui@^0.11.0",
