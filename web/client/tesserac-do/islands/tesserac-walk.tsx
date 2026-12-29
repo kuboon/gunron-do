@@ -2,8 +2,8 @@
  * テセラク道's screen: the room, and what is laid over it.
  *
  * The room itself is `engine.ts`'s, which is handed one box and draws into it. What is here is read
- * or pressed at leisure: the title with its stages, what the stage asks for, the pad of eight rooms,
- * the stick for a thumb, and the sheets. It redraws when something happens and when the player has
+ * or pressed at leisure: the title with its stages, what the stage asks for, the buttons on the
+ * map, the stick for a thumb, and the sheets. It redraws when something happens and when the player has
  * turned a corner, never by the frame.
  */
 
@@ -18,16 +18,10 @@ import {
 
 import { refuseZoomGestures } from "../../gestures.ts";
 import { type Engine, start } from "../engine.ts";
-import {
-  behind,
-  CEILING,
-  FLOOR,
-  opposite,
-  type Room,
-  type Side,
-} from "../hypercube.ts";
+import { behind, opposite, type Room } from "../hypercube.ts";
+import { HIGH, type Slot, slots, spot, WIDE } from "../net.ts";
 import { css as paint, look } from "../rooms.ts";
-import { type Face, shut, watchman } from "../rules.ts";
+import { type Face, shut } from "../rules.ts";
 import { session } from "../session.ts";
 import { sound } from "../sound.ts";
 import { STAGES } from "../stages.ts";
@@ -57,6 +51,9 @@ export const TesseracWalk = clientEntry(
       // The bests live in the browser, so the server could not have written them.
       handle.update();
     }
+
+    const place = (node: Element | null) =>
+      engine?.chart(node as HTMLElement | null);
 
     /** The stick: where the thumb is on it, as a walk. */
     function lean(event: PointerEvent, node: HTMLElement): void {
@@ -123,7 +120,7 @@ export const TesseracWalk = clientEntry(
               <>
                 {errand()}
                 {tools()}
-                {pad()}
+                {chart(place)}
                 {stick()}
               </>
             )
@@ -250,76 +247,49 @@ function calm() {
 }
 
 /**
- * The eight rooms as they lie around the player: this one, the six through its windows, and the one
- * across from it, which has no window here. A press goes through.
+ * The map: the eight rooms unfolded about this one. `net.ts` draws it, by the frame; here are the
+ * six buttons over it, which do not move, because the map always turns to put what is ahead in the
+ * same place. A press goes through.
  */
-function pad(): RemixNode {
-  const { walk } = session;
-  const { stage, state, frame } = walk;
-  const ahead = walk.facing;
-  // A quarter turn to the right of straight ahead.
-  const right: Side = ahead.axis === 0
-    ? { axis: 2, sign: ahead.sign }
-    : { axis: 0, sign: -ahead.sign as 1 | -1 };
-  const back = ({ axis, sign }: Side): Side => ({
-    axis,
-    sign: -sign as 1 | -1,
-  });
-  const here = watchman(stage, state);
-  const next = watchman(stage, state, 1);
-  const { hint } = walk;
-
-  const mark = (room: Room) =>
-    room === here ? "now" : room === next ? "next" : undefined;
-  const cell = (label: string, side: Side) => {
-    const room = behind(frame, side);
-    const by = shut(stage, state, frame.room, room);
-    const { name, ink } = look(room);
-    return (
-      <button
-        key={label}
-        type="button"
-        aria-label={`${label}の窓、${name}の間${by === null ? "" : "、閉"}`}
-        data-shut={by !== null || undefined}
-        data-watch={mark(room)}
-        data-hint={(hint?.do === "pass" && hint.to === room) || undefined}
-        style={{ background: paint(room), color: ink }}
-        mix={[cellStyle, calm(), on("click", () => session.walk.go(side))]}
-      >
-        <small>{label}</small>
-        {name}
-      </button>
-    );
-  };
-  const still = (label: string, room: Room, now: boolean) => {
-    const { name, ink } = look(room);
-    return (
-      <div
-        key={label}
-        data-now={now || undefined}
-        data-watch={mark(room)}
-        style={{ background: paint(room), color: ink }}
-        mix={[cellStyle, stillStyle]}
-      >
-        <small>{label}</small>
-        {name}
-      </div>
-    );
-  };
+function chart(place: (node: Element | null) => void): RemixNode {
+  const { stage, state, frame, facing } = session.walk;
   return (
-    <div mix={padStyle} role="group" aria-label="まわりの部屋">
-      {cell("上", CEILING)}
-      {cell("前", ahead)}
-      <span key="gap" />
-      {cell("左", back(right))}
-      {still("いま", frame.room, true)}
-      {cell("右", right)}
-      {cell("下", FLOOR)}
-      {cell("後", back(ahead))}
-      {still("反対", opposite(frame.room), false)}
+    <div mix={chartStyle} role="group" aria-label="まわりの部屋の展開図">
+      <div
+        mix={[netStyle, ref(place)]}
+        data-rmx-preserve-dom
+        aria-hidden="true"
+      >
+        <span hidden />
+      </div>
+      {Object.entries(slots(facing)).map(([label, side]) => {
+        const room = behind(frame, side);
+        const by = shut(stage, state, frame.room, room);
+        const [x, y] = spot(REST[label as Slot]);
+        return (
+          <button
+            key={label}
+            type="button"
+            aria-label={`${label}の窓、${look(room).name}の間${
+              by === null ? "" : "、閉"
+            }`}
+            style={{
+              left: `${(x / WIDE) * 100}%`,
+              top: `${(y / HIGH) * 100}%`,
+            }}
+            mix={[
+              spotStyle,
+              calm(),
+              on("click", () => session.walk.go(side)),
+            ]}
+          />
+        );
+      })}
     </div>
   );
 }
+/** Where each window is on the map, whichever way the player faces: ahead is always -z there. */
+const REST = slots({ axis: 2, sign: -1 });
 
 function menu(): RemixNode {
   return (
@@ -332,7 +302,7 @@ function menu(): RemixNode {
         <dl mix={helpStyle}>
           <div>
             <dt>くぐる</dt>
-            <dd>窓か、右下の部屋の名前を押す</dd>
+            <dd>窓か、右下の展開図の部屋を押す</dd>
           </div>
           <div>
             <dt>見まわす</dt>
@@ -561,6 +531,8 @@ const toolsStyle = css({
   display: "grid",
   justifyItems: "end",
   gap: "0.4rem",
+  // Side by side where the map needs the height.
+  [LOW]: { gridAutoFlow: "column" },
 });
 const toolStyle = css({
   ...press,
@@ -571,74 +543,33 @@ const toolStyle = css({
   "&:active": { background: GOLD },
 });
 
-const padStyle = css({
+const chartStyle = css({
+  ...panel,
+  background: "rgba(251, 248, 239, 0.86)",
   position: "absolute",
-  right: "max(0.7rem, env(safe-area-inset-right))",
-  bottom: "max(0.7rem, env(safe-area-inset-bottom))",
-  display: "grid",
-  gridTemplateColumns: "repeat(3, 3.3rem)",
-  gridAutoRows: "3.3rem",
-  gap: "0.3rem",
-  [LOW]: {
-    gridTemplateColumns: "repeat(3, 2.9rem)",
-    gridAutoRows: "2.9rem",
-  },
+  right: "max(0.6rem, env(safe-area-inset-right))",
+  bottom: "max(0.6rem, env(safe-area-inset-bottom))",
+  boxSizing: "border-box",
+  width: "11.5rem",
+  aspectRatio: `${WIDE} / ${HIGH}`,
+  "@media (min-width: 60rem) and (min-height: 44rem)": { width: "15rem" },
+  [LOW]: { width: "9.5rem" },
 });
-const cellStyle = css({
+const netStyle = css({ width: "100%", height: "100%" });
+const spotStyle = css({
   ...press,
-  position: "relative",
-  display: "grid",
-  alignContent: "center",
-  justifyItems: "center",
+  position: "absolute",
+  width: "27%",
+  height: "22%",
   padding: 0,
-  fontSize: "1.3rem",
-  lineHeight: 1.1,
-  fontWeight: 900,
+  transform: "translate(-50%, -50%)",
+  background: "none",
+  borderColor: "transparent",
   borderRadius: "0.6rem",
-  "& small": { fontSize: "0.62rem", fontWeight: 700, opacity: 0.85 },
-  "&[data-shut]": { filter: "saturate(.55)" },
-  "&:active": { transform: "scale(.94)" },
-  "&[data-shut]::before": {
-    content: '""',
-    position: "absolute",
-    inset: 0,
-    borderRadius: "0.45rem",
-    background:
-      "repeating-linear-gradient(90deg, rgba(29,34,48,.5) 0 3px, transparent 3px 10px)",
+  "@media (hover: hover)": {
+    "&:hover": { background: "rgba(255, 206, 74, 0.35)" },
   },
-  "&[data-watch]::after": {
-    content: '""',
-    position: "absolute",
-    top: "-0.3rem",
-    right: "-0.3rem",
-    width: "1.05rem",
-    height: "1.05rem",
-    borderRadius: "50%",
-    boxSizing: "border-box",
-    border: `2px solid ${INK}`,
-    background:
-      "radial-gradient(circle, #1d2230 0 22%, #fff 24% 48%, #ee702c 50%)",
-  },
-  "&[data-watch=next]::after": {
-    background: PAPER,
-    border: "3px dashed #ee702c",
-  },
-  "&[data-hint]": { animation: "tw-hint .5s ease-in-out infinite alternate" },
-  "@keyframes tw-hint": {
-    from: { boxShadow: `0 0 0 0 ${GOLD}` },
-    to: { boxShadow: `0 0 0 6px ${GOLD}` },
-  },
-});
-const stillStyle = css({
-  cursor: "default",
-  pointerEvents: "none",
-  opacity: 0.6,
-  borderStyle: "dashed",
-  "&[data-now]": {
-    opacity: 1,
-    borderStyle: "solid",
-    boxShadow: `0 0 0 2px ${PAPER}`,
-  },
+  "&:active": { background: "rgba(255, 206, 74, 0.6)" },
 });
 
 const stickStyle = css({
@@ -666,11 +597,11 @@ const knobStyle = css({
   pointerEvents: "none",
 });
 
-/** Under the middle, clear of the pad and the stick. */
+/** Under the middle, clear of the map and the stick. */
 const lineStyle = css({
   position: "absolute",
   left: "50%",
-  bottom: "max(12.4rem, calc(env(safe-area-inset-bottom) + 12rem))",
+  bottom: "max(16.4rem, calc(env(safe-area-inset-bottom) + 16rem))",
   transform: "translate(-50%, 0.5rem)",
   width: "max-content",
   maxWidth: "calc(100% - 2rem)",

@@ -174,11 +174,12 @@ web/
       rooms.ts       # the rooms' names, colours and trigrams
       walk.ts        # somebody in a stage: walking, going through windows, touching things
       view.ts        # the rooms drawn from inside, one convex outline at a time
+      net.ts         # the map: the eight rooms unfolded around the player
       session.ts     # which stage, what is being said, the bests — and the one instance
       engine.ts      # the canvas, the frame, the keys and the fingers
       sound.ts       # the few sounds, synthesised
       islands/
-        tesserac-walk.tsx  # the canvas's box, the pad of rooms, the stick and the sheets
+        tesserac-walk.tsx  # the canvas's box, what is pressed on the map, the stick and the sheets
     tetra-do/        # everything テトラ道 is in the browser
       page.tsx       # the screen: six islands and where they go
       rotation.ts    # the group: six moves, and the arithmetic that composes them
@@ -372,6 +373,12 @@ change what is overhead; only a floor or a ceiling does. Gate, key and plate all
 stand on a face and work only while it is the floor, and that is the whole
 difficulty. `solve` finds the fewest windows from anywhere — the tests use it to
 promise each stage can be finished, and the game's hint is its first step.
+
+The map is the hypercube's net, and `net.ts` does not know that either: it puts
+the player's frame in the middle and `cross`es it once for each of the six rooms
+around it, and twice downwards for the eighth. So every room on it is the way up
+it will be on arrival, and a gate that stands upright there can be walked
+through. A move folds one net into the next.
 
 It is drawn on a 2D canvas. From inside a convex room no wall hides another, and
 through a window there is only the next room, cut to the window's outline; so

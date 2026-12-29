@@ -3,11 +3,12 @@
  *
  * It owns the canvas and the clock: every frame it moves the walk on and draws what it sees. A drag
  * turns the view so that the point under the finger stays under it; a tap is handed to the walk,
- * which knows whether it was a window or a piece of floor. The stick and the pad are the island's,
+ * which knows whether it was a window or a piece of floor. The stick and what is pressed on the map are the island's,
  * and call `lean` and the session.
  */
 
 import { CEILING, FLOOR, SIDES } from "./hypercube.ts";
+import { HIGH, Net, WIDE } from "./net.ts";
 import { session } from "./session.ts";
 import { sound } from "./sound.ts";
 import { draw, focal, ray, type Size } from "./view.ts";
@@ -15,6 +16,8 @@ import { draw, focal, ray, type Size } from "./view.ts";
 export interface Engine {
   /** Where the on-screen stick is held: ahead and aside, each -1 to 1. */
   lean(ahead: number, aside: number): void;
+  /** Where the map goes, or `null` when there is none on the screen. */
+  chart(host: HTMLElement | null): void;
   stop(): void;
 }
 
@@ -66,6 +69,8 @@ export function start(host: HTMLElement, signal: AbortSignal): Engine {
   let last = performance.now();
   let frame = 0;
   let shown = "";
+  const net = new Net();
+  let map: CanvasRenderingContext2D | null = null;
   let wander = 1.5;
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
@@ -94,7 +99,7 @@ export function start(host: HTMLElement, signal: AbortSignal): Engine {
       }
       walk.held = finger !== null;
       walk.advance(dt, { ahead, aside, turn });
-      // The pad shows which room is ahead, so it follows the head round.
+      // The map's buttons say which room is ahead, so it follows the head round.
       const { axis, sign } = walk.facing;
       const seen = `${axis}${sign}${walk.riding}${walk.frame.room}`;
       if (seen !== shown) {
@@ -113,6 +118,12 @@ export function start(host: HTMLElement, signal: AbortSignal): Engine {
       }
       pen.fill();
     });
+
+    if (map !== null) {
+      const { width, height } = map.canvas;
+      map.setTransform(width / WIDE, 0, 0, height / HIGH, 0, 0);
+      net.draw(map, walk.scene, walk.facing, dt);
+    }
 
     // Half a second of slow frames, and it is drawn a little coarser.
     slow = passed > 0.024 && passed < 0.2
@@ -221,6 +232,17 @@ export function start(host: HTMLElement, signal: AbortSignal): Engine {
   return {
     lean(ahead, aside) {
       stick = [ahead, aside];
+    },
+    chart(host) {
+      map?.canvas.remove();
+      map = null;
+      if (host === null) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = WIDE * 3;
+      canvas.height = HIGH * 3;
+      canvas.style.cssText = "display:block;width:100%;height:100%";
+      host.append(canvas);
+      map = canvas.getContext("2d");
     },
     stop() {
       cancelAnimationFrame(frame);
