@@ -620,7 +620,7 @@ const cellStyle = css({
       "radial-gradient(circle, #1d2230 0 22%, #fff 24% 48%, #ee702c 50%)",
   },
   "&[data-watch=next]::after": {
-    background: "transparent",
+    background: PAPER,
     border: "3px dashed #ee702c",
   },
   "&[data-hint]": { animation: "tw-hint .5s ease-in-out infinite alternate" },

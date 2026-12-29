@@ -126,8 +126,8 @@ class Session {
     sound.play(news);
     switch (news.kind) {
       case "through":
-        // What was said of the last room is no use in this one.
-        if (this.line !== null && this.walk.windows > 1) this.say(null);
+        // What was said of the last room is no use in this one; what the stage is about still is.
+        if (this.line !== this.walk.stage.lead) this.say(null);
         else this.tell();
         return;
       case "key":
