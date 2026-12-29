@@ -36,6 +36,7 @@ import {
   hiddenStyle,
   mainStyle,
   OP_NAMES,
+  pairStyle,
   press,
   rankStyle,
   RESULT_AFTER,
@@ -224,20 +225,31 @@ export const GunArena = clientEntry(
                     >
                       つづける
                     </button>
-                    <button
-                      type="button"
-                      mix={[buttonStyle, on("click", () => game.start())]}
-                    >
-                      はじめから
-                    </button>
-                    <button
-                      type="button"
-                      mix={[buttonStyle, on("click", () => game.leave())]}
-                    >
-                      コースをえらぶ
-                    </button>
-                    {soundButton(() => handle.update())}
+                    <div mix={pairStyle}>
+                      <button
+                        type="button"
+                        mix={[
+                          buttonStyle,
+                          tightStyle,
+                          on("click", () => game.start()),
+                        ]}
+                      >
+                        はじめから
+                      </button>
+                      <button
+                        type="button"
+                        mix={[
+                          buttonStyle,
+                          tightStyle,
+                          on("click", () => game.leave()),
+                        ]}
+                      >
+                        コースをえらぶ
+                      </button>
+                    </div>
+                    {/* Not the last: a pause nobody asked for leaves thumbs over the pad. */}
                     {quit()}
+                    {soundButton(() => handle.update())}
                   </div>
                 </div>
               </div>
