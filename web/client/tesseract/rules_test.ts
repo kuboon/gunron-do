@@ -154,6 +154,15 @@ Deno.test("side windows alone never finish a stage", () => {
   }
 });
 
+Deno.test("coming back to stand on a wall takes three windows, and on the ceiling four", () => {
+  const [stage] = STAGES;
+  const { room, overhead } = stage.start;
+  for (const beyond of ROOMS.filter((r) => adjacent(r, room))) {
+    const far = beyond === overhead ? 4 : beyond === opposite(overhead) ? 0 : 3;
+    equal(fewest({ ...stage, gate: { room, beyond } }), far);
+  }
+});
+
 Deno.test("the watchman goes straight on through four rooms", () => {
   const { watch } = STAGES[4];
   equal(watch.length, 4);
