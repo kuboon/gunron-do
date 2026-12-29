@@ -237,6 +237,7 @@ export const GunArena = clientEntry(
                       コースをえらぶ
                     </button>
                     {soundButton(() => handle.update())}
+                    {quit()}
                   </div>
                 </div>
               </div>
@@ -309,6 +310,25 @@ function title(
       </div>
       <div mix={switchStyle}>{speaker(changed)}</div>
     </>
+  );
+}
+
+/**
+ * The way out of the game, on the pause and on the result. From the pause it drops the round where
+ * it stands: only one played to the end has a score, a grade or a replay.
+ *
+ * The routes are the server's, so the home page is found from this page's own address. It is a
+ * document navigation, because `game` outlives a frame's and would still be paused on the way back.
+ */
+function quit() {
+  return (
+    <a
+      mix={[buttonStyle, quitStyle]}
+      href={location.pathname.replace(/\/gun-shooter(?:\.html)?\/?$/, "/")}
+      data-rmx-document
+    >
+      ゲームをやめる
+    </a>
   );
 }
 
@@ -391,6 +411,7 @@ function result() {
               コースをえらぶ
             </button>
           </div>
+          {quit()}
           <p mix={smallStyle}>この回のリプレイをシェア</p>
           {shareRow(cardUrl(
             {
@@ -681,6 +702,8 @@ const nextStyle = css({
   gridTemplateColumns: "1.4fr 1fr",
   gap: "0.7rem",
 });
+/** A link that is pressed like the buttons above it. */
+const quitStyle = css({ display: "block", textDecoration: "none" });
 const lineStyle = css({ display: "block" });
 const claimStyle = css({
   color: INK,
