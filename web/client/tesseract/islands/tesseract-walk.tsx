@@ -596,6 +596,7 @@ const cellStyle = css({
   fontWeight: 900,
   borderRadius: "0.6rem",
   "& small": { fontSize: "0.62rem", fontWeight: 700, opacity: 0.85 },
+  "&[data-shut]": { filter: "saturate(.55)" },
   "&:active": { transform: "scale(.94)" },
   "&[data-shut]::before": {
     content: '""',
@@ -603,7 +604,7 @@ const cellStyle = css({
     inset: 0,
     borderRadius: "0.45rem",
     background:
-      "repeating-linear-gradient(90deg, rgba(29,34,48,.72) 0 4px, transparent 4px 11px)",
+      "repeating-linear-gradient(90deg, rgba(29,34,48,.5) 0 3px, transparent 3px 10px)",
   },
   "&[data-watch]::after": {
     content: '""',

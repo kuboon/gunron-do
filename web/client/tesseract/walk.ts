@@ -54,6 +54,8 @@ export const EYES = -HALF + 1.6;
 /** How near a wall one gets. */
 const MARGIN = 0.4;
 const EDGE = HALF - MARGIN;
+/** Where the eyes rest: a little down. */
+const LEVEL = -0.12;
 /** Metres a second on foot. */
 const PACE = 3.4;
 
@@ -91,8 +93,10 @@ interface Ride {
   crossed: boolean;
   caught: boolean;
   from: { eye: Vec; yaw: number; pitch: number };
-  /** Where to look: on the way there, and once through. */
+  /** Where to look on the way there. */
   face: { yaw: number | null; pitch: number };
+  /** And once through, when there is something to look at. */
+  then: number | null;
   watch: { from: Room; to: Room } | null;
 }
 
@@ -124,6 +128,9 @@ export class Walk {
   #on: number | null = null;
   #told = new Set<string>();
   #tell: (news: News) => void;
+  /** Seconds left of the view coming to rest after a ride. */
+  #rest = 0;
+  #heading: number | null = null;
   /** The watchman stepping back to where it was, after it caught somebody. */
   #lag = 0;
 
@@ -239,6 +246,9 @@ export class Walk {
       face: side.axis === 1
         ? { yaw: null, pitch: side.sign * 0.95 }
         : { yaw: yawOf(side), pitch: 0 },
+      then: passage.kind === "through"
+        ? this.#sight(cross(this.frame, side), passage.state, after)
+        : null,
       watch: from === null || next === null ? null : { from, to: next },
     };
     this.hint = null;
@@ -247,19 +257,49 @@ export class Walk {
   /** From the window's middle to the floor of the room beyond, in that room's own space. */
   #landing(side: Side, state: State): Vec[] {
     const enter = toward(side, -HALF, 0);
-    if (side.axis !== 1) {
-      return [
-        enter,
-        toward(side, -HALF + 1.0, -0.35),
-        toward(side, -HALF + 1.25, EYES),
-      ];
-    }
-    // Beside the gate rather than through its roof.
-    let stand: Vec = [0, EYES, 0];
     if (underfoot(state, this.stage.gate)) {
-      stand = onFace(cross(this.frame, side), this.stage.gate)([0, 1.35, 1.6]);
+      // In front of the gate, to one side if that is where the window is, and never on its roof.
+      const place = onFace(cross(this.frame, side), this.stage.gate);
+      const [across, out] = [[1, 0, 0], [0, 1, 0]].map((p) =>
+        place(p as unknown as Vec).map((c, i) => i === 1 ? 0 : c)
+      );
+      const from = (axis: readonly number[]) =>
+        Math.sign(axis[0] * enter[0] + axis[2] * enter[2]);
+      const [a, b] = side.axis === 1
+        ? [1, 1.6]
+        : [from(across) * 1.55, (from(out) || 1) * 1.55];
+      const stand: Vec = [
+        across[0] * a + out[0] * b,
+        EYES,
+        across[2] * a + out[2] * b,
+      ];
+      return side.axis === 1
+        ? [enter, stand]
+        : [enter, toward(side, -HALF + 0.6, -0.2), stand];
     }
-    return [enter, stand];
+    return side.axis === 1 ? [enter, [0, EYES, 0]] : [
+      enter,
+      toward(side, -HALF + 1.0, -0.35),
+      toward(side, -HALF + 1.25, EYES),
+    ];
+  }
+
+  /** Which way to face after a ride: towards what there is to do on that floor, if anything. */
+  #sight(frame: Frame, state: State, after: readonly Vec[]): number | null {
+    const { gate, keys, plates } = this.stage;
+    const from = after[after.length - 1];
+    const towards = (p: Vec) => aim(from, p).yaw;
+    if (underfoot(state, gate)) return towards([0, 0, 0]);
+    const key = keys.find((face, i) =>
+      underfoot(state, face) && (state.keys >> i & 1) === 0
+    );
+    if (key !== undefined) {
+      return towards(onFace(frame, key)([-SPOT, SPOT, 0]));
+    }
+    const plate = plates.find((face) => underfoot(state, face));
+    return plate === undefined || state.flipped
+      ? null
+      : towards(onFace(frame, plate)([SPOT, -SPOT, 0]));
   }
 
   /** Walks to a point of the floor. */
@@ -330,7 +370,7 @@ export class Walk {
       if ((state.keys >> i & 1) === 0) add(face, [-SPOT, SPOT, 0.9], 0.45);
     });
     for (const face of stage.plates) add(face, [SPOT, -SPOT, 0], 0.45);
-    add(stage.gate, [0, 0, 0.7], 0.7);
+    for (const h of [0.3, 0.8, 1.4]) add(stage.gate, [0, 0, h], 0.75);
     return found;
   }
 
@@ -373,6 +413,11 @@ export class Walk {
       return;
     }
     this.#walk(dt, input);
+    if (this.held || input.turn !== 0) this.#rest = 0;
+    if (this.#rest > 0) {
+      this.#rest -= dt;
+      this.#turn(this.#heading, LEVEL, dt);
+    }
     if (this.#ride === null) this.#touch();
   }
 
@@ -435,6 +480,12 @@ export class Walk {
     return [clamp(x, -EDGE, EDGE), y, clamp(z, -EDGE, EDGE)];
   }
 
+  /** How many keys are still to be found. */
+  #missing(): number {
+    const { keys } = this.state;
+    return this.stage.keys.filter((_, i) => (keys >> i & 1) === 0).length;
+  }
+
   /** What the player has walked up to: keys, plates and the gate. */
   #touch(): void {
     const { eye } = this.camera;
@@ -449,11 +500,7 @@ export class Walk {
         if (near(p) < 0.85) {
           this.state = next;
           this.hint = null;
-          this.#tell({
-            kind: "key",
-            left: stage.keys.filter((_, k) => (next.keys >> k & 1) === 0)
-              .length,
-          });
+          this.#tell({ kind: "key", left: this.#missing() });
         }
       } else if (near(p) < 0.8 && Math.abs(p[1] - eye[1]) < 1) {
         this.#say(`key ${i}`, { kind: "sideways" });
@@ -481,9 +528,7 @@ export class Walk {
         this.hint = null;
         this.#tell({ kind: "done" });
       } else {
-        const left =
-          stage.keys.filter((_, k) => (this.state.keys >> k & 1) === 0).length;
-        this.#say("locked", { kind: "locked", left });
+        this.#say("locked", { kind: "locked", left: this.#missing() });
       }
     }
   }
@@ -510,6 +555,8 @@ export class Walk {
     this.#steer(ride, dt);
     if (ride.gone >= ride.whole) {
       this.#ride = null;
+      this.#rest = 0.8;
+      this.#heading = ride.then ?? ride.face.yaw;
       this.camera = { ...this.camera, eye: this.#clear(eye) };
       this.#tell({ kind: "landed" });
     }
@@ -518,14 +565,19 @@ export class Walk {
   /** Turns the view with the ride, unless the player is turning it. */
   #steer(ride: Ride, dt: number): void {
     if (this.held) return;
+    // The way through a floor or a ceiling is worth seeing; after it, eyes level.
+    if (ride.crossed) this.#turn(ride.then ?? ride.face.yaw, LEVEL, dt);
+    else this.#turn(ride.face.yaw, ride.face.pitch, dt);
+  }
+
+  /** Eases the view towards a heading, or keeps its own, and a pitch. */
+  #turn(heading: number | null, level: number, dt: number): void {
     const { yaw, pitch } = this.camera;
     const k = 1 - Math.exp(-dt * 5);
-    // The way through a floor or a ceiling is worth seeing; after it, eyes level.
-    const wanted = ride.crossed ? -0.12 : ride.face.pitch;
     this.camera = {
       ...this.camera,
-      yaw: ride.face.yaw === null ? yaw : yaw + turnTo(yaw, ride.face.yaw) * k,
-      pitch: pitch + (wanted - pitch) * k,
+      yaw: heading === null ? yaw : yaw + turnTo(yaw, heading) * k,
+      pitch: pitch + (level - pitch) * k,
     };
   }
 
