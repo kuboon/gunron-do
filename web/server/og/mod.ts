@@ -28,6 +28,7 @@ import { stripBase } from "@remix-kbn/ssg/site";
 
 import { base } from "../../client/base.ts";
 import { art as gunShooterArt } from "../gun-shooter/art.ts";
+import { art as tesseracDoArt } from "../tesserac-do/art.ts";
 import { art as tetraDoArt } from "../tetra-do/art.ts";
 import { type Art, type Card, renderCard } from "./card.ts";
 
@@ -74,6 +75,7 @@ export const siteUrl = ((): URL | null => {
  */
 const ART: Readonly<Record<string, Art>> = {
   "gun-shooter": gunShooterArt,
+  "tesserac-do": tesseracDoArt,
   "tetra-do": tetraDoArt,
 };
 
