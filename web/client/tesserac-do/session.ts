@@ -10,7 +10,7 @@ import { sound } from "./sound.ts";
 import { STAGES } from "./stages.ts";
 import { type News, Walk } from "./walk.ts";
 
-const BEST_KEY = "tesseract:best";
+const BEST_KEY = "tesserac-do:best";
 /** How long a line stays on the screen. */
 const READING = 3600;
 /** How long the gate has to itself before the result covers it. */

@@ -1,20 +1,20 @@
 /**
- * 八胞体めぐり's picture on its card: the room everyone starts in, turned over, with the gate the
+ * テセラク道's picture on its card: the room everyone starts in, turned over, with the gate the
  * right way up at last.
  *
  * It is what the game itself would draw from there — the same `draw`, with Skia behind it.
  */
 
-import { standing } from "../../client/tesseract/hypercube.ts";
-import { room } from "../../client/tesseract/rooms.ts";
-import { begin } from "../../client/tesseract/rules.ts";
-import { STAGES } from "../../client/tesseract/stages.ts";
-import { draw } from "../../client/tesseract/view.ts";
+import { standing } from "../../client/tesserac-do/hypercube.ts";
+import { room } from "../../client/tesserac-do/rooms.ts";
+import { begin } from "../../client/tesserac-do/rules.ts";
+import { STAGES } from "../../client/tesserac-do/stages.ts";
+import { draw } from "../../client/tesserac-do/view.ts";
 import type { Art } from "../og/card.ts";
 
 const INK = "#fbf8ef";
 
-/** The picture — `og/mod.ts` files it under `"tesseract"`. */
+/** The picture — `og/mod.ts` files it under `"tesserac-do"`. */
 export const art: Art = {
   background: "#1d2230",
   bar: ["#e2e8f0", "#e25846", "#f6c83e", "#549c52", "#3e74d0", "#b07cd6"],

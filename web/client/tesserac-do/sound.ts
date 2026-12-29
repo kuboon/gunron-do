@@ -8,7 +8,7 @@
 
 import type { News } from "./walk.ts";
 
-const MUTE_KEY = "tesseract:muted";
+const MUTE_KEY = "tesserac-do:muted";
 const MASTER = 0.5;
 
 class Sound {

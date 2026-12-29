@@ -166,7 +166,7 @@ web/
       source.ts      # the source article's link
       islands/
         sa08-puzzles.tsx  # the box puzzles.ts draws into
-    tesseract/       # everything 八胞体めぐり is in the browser
+    tesserac-do/     # everything テセラク道 is in the browser
       page.tsx       # the screen: one island, and two links under the title
       hypercube.ts   # the eight rooms, and what going through a wall does to a frame
       rules.ts       # a stage without a screen: windows, keys, plates, the watchman — and a solver
@@ -178,7 +178,7 @@ web/
       engine.ts      # the canvas, the frame, the keys and the fingers
       sound.ts       # the few sounds, synthesised
       islands/
-        tesseract-walk.tsx  # the canvas's box, the pad of rooms, the stick and the sheets
+        tesserac-walk.tsx  # the canvas's box, the pad of rooms, the stick and the sheets
     tetra-do/        # everything テトラ道 is in the browser
       page.tsx       # the screen: six islands and where they go
       rotation.ts    # the group: six moves, and the arithmetic that composes them
@@ -209,8 +209,8 @@ web/
       share.ts       # the og.kbn.one template a posted score's card is drawn from
     sci-american-2008/
       rules.md       # the three puzzles' rules, and what the reconstruction guessed
-    tesseract/
-      rules.md       # 八胞体めぐり's rules, and the geometry behind them
+    tesserac-do/
+      rules.md       # テセラク道's rules, and the geometry behind them
       art.ts         # the picture on its social card, drawn by the game's own view.ts
     tetra-do/        # everything テトラ道 is on the server
       rules.md       # its rules
@@ -355,7 +355,7 @@ Where the article's figures could not be checked — the merge's exact order, M�
 colours, Dotto's columns and starting table — the data is a reconstruction that
 meets the article's conditions; the rules page says which.
 
-## 八胞体めぐり
+## テセラク道
 
 A walk through the eight cubes a hypercube is bounded by. Nothing in it is a map
 somebody drew: a room is a signed axis, whoever stands in it carries a frame of

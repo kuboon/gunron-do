@@ -48,8 +48,8 @@ export const routes = route(base, {
   gunShooterPlayer: get("/gun-shooter/player"),
   /** M₁₂, M₂₄ and Dotto, the three puzzles from Scientific American (2008), on one page. */
   sciAmerican2008: get("/sci-american-2008"),
-  /** 八胞体めぐり, full screen. */
-  tesseract: get("/tesseract"),
+  /** テセラク道, full screen. */
+  tesseracDo: get("/tesserac-do"),
   /** Any game's rules, from `rules.md` in its directory under `server/`. */
   rules: get("/:game/rules"),
 });

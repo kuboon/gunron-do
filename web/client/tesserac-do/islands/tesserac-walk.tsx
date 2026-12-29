@@ -1,5 +1,5 @@
 /**
- * 八胞体めぐり's screen: the room, and what is laid over it.
+ * テセラク道's screen: the room, and what is laid over it.
  *
  * The room itself is `engine.ts`'s, which is handed one box and draws into it. What is here is read
  * or pressed at leisure: the title with its stages, what the stage asks for, the pad of eight rooms,
@@ -37,9 +37,9 @@ const PAPER = "#fbf8ef";
 const RED = "#d63e28";
 const GOLD = "#ffce4a";
 
-export const TesseractWalk = clientEntry(
+export const TesseracWalk = clientEntry(
   import.meta.url,
-  function TesseractWalk(handle: Handle) {
+  function TesseracWalk(handle: Handle) {
     let engine: Engine | null = null;
 
     const unsubscribe = session.subscribe(() => handle.update());
@@ -144,7 +144,7 @@ function title(live: boolean): RemixNode {
   return (
     <div mix={coverStyle}>
       <div mix={titleStyle}>
-        <h1 mix={nameStyle}>八胞体めぐり</h1>
+        <h1 mix={nameStyle}>テセラク道</h1>
         <p mix={leadStyle}>
           4 次元の立方体の中を歩く。床になる面は、来た道で変わる。
         </p>

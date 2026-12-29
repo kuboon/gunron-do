@@ -61,14 +61,14 @@ export const games: readonly Game[] = [
     rulesHref: routes.rules.href({ game: "sci-american-2008" }),
   },
   {
-    slug: "tesseract",
-    title: "八胞体めぐり",
+    slug: "tesserac-do",
+    title: "テセラク道",
     tagline: "4 次元の立方体の中を歩く。床になる面は、来た道で変わる。",
     description:
       "8 つの立方体が面でつながった 4 次元の八胞体の中を歩き、小窓をくぐってゲートを目指すパズル。" +
       "どの面が床になるかは、通ってきた窓で変わる。全 5 ステージ。",
-    href: routes.tesseract.href(),
-    rulesHref: routes.rules.href({ game: "tesseract" }),
+    href: routes.tesseracDo.href(),
+    rulesHref: routes.rules.href({ game: "tesserac-do" }),
   },
 ];
 

@@ -1,5 +1,5 @@
 /**
- * 八胞体めぐり — walking about inside a hypercube, with the whole screen.
+ * テセラク道 — walking about inside a hypercube, with the whole screen.
  *
  * One island: the room is the page, and everything else lies over it. The shell is dropped
  * (`chrome: "bare"`), and `viewport-fit=cover` lets the room run under the notch while what is
@@ -10,16 +10,16 @@ import { css, type RemixNode } from "@remix-run/ui";
 
 import { findGame } from "../games.ts";
 import { routes } from "../routes.ts";
-import { TesseractWalk } from "./islands/tesseract-walk.tsx";
+import { TesseracWalk } from "./islands/tesserac-walk.tsx";
 
-const game = findGame("tesseract")!;
+const game = findGame("tesserac-do")!;
 
 export const title = `${game.title} — gunron-do`;
 export const ogTitle: string = game.title;
 export const description = game.description;
 
 /** The picture on its card. */
-export const art = "tesseract";
+export const art = "tesserac-do";
 
 /** The island, so the runtime boots. */
 export const hydrate = true;
@@ -30,10 +30,10 @@ export const background = "#c6ccd6";
 export const viewport =
   "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content";
 
-export default function TesseractPage(): RemixNode {
+export default function TesseracDoPage(): RemixNode {
   return (
     <div mix={screenStyle}>
-      <TesseractWalk />
+      <TesseracWalk />
       <nav mix={navStyle}>
         <a mix={linkStyle} href={game.rulesHref}>ルール</a>
         <a mix={linkStyle} href={routes.home.href()}>gunron-do</a>
