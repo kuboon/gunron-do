@@ -323,7 +323,7 @@ export class Walk {
     this.#goal = { stops, since: this.time };
   }
 
-  /** What a tap on the screen meant: a window to go through, or a place on the floor. */
+  /** What a tap on the screen meant: a window to go through, or a place to walk to. */
   point(ray: Vec): void {
     if (this.#ride !== null || this.done) return;
     const { eye } = this.camera;
@@ -354,7 +354,8 @@ export class Walk {
       this.go(hit);
       return;
     }
-    if (hit === FLOOR) this.walkTo(at[0], at[2]);
+    // A place on the floor, or as near as one gets to a place on a wall.
+    if (hit !== CEILING) this.walkTo(at[0], at[2]);
   }
 
   /** What there is on this floor to walk up to: where, and how wide a tap finds it. */
@@ -367,7 +368,8 @@ export class Walk {
       }
     };
     stage.keys.forEach((face, i) => {
-      if ((state.keys >> i & 1) === 0) add(face, [-SPOT, SPOT, 0.9], 0.45);
+      if ((state.keys >> i & 1) === 1) return;
+      for (const h of [0.4, 0.9, 1.4]) add(face, [-SPOT, SPOT, h], 0.42);
     });
     for (const face of stage.plates) add(face, [SPOT, -SPOT, 0], 0.45);
     for (const h of [0.3, 0.8, 1.4]) add(stage.gate, [0, 0, h], 0.75);

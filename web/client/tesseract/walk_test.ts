@@ -4,7 +4,7 @@ import { equal, ok } from "node:assert/strict";
 
 import { CEILING, up } from "./hypercube.ts";
 import { STAGES } from "./stages.ts";
-import { draw, HALF, intersect, onFace, SPOT } from "./view.ts";
+import { draw, HALF, intersect, onFace, ray, SPOT } from "./view.ts";
 import { type News, Walk } from "./walk.ts";
 
 const FRAME = 1 / 60;
@@ -55,6 +55,34 @@ Deno.test("nobody ever leaves the room but by a window", () => {
     ok(walk.camera.eye.every((c) => Math.abs(c) <= HALF + 1e-6));
   }
   ok(walk.windows > 0, "walking into a window goes through it");
+});
+
+Deno.test("a tap on what stands in the middle of the view walks up to it", () => {
+  const size = { width: 1000, height: 640 };
+  for (const stage of STAGES) {
+    const walk = new Walk(stage);
+    for (let i = 0; i < 60 && !walk.done; i += 1) {
+      const deed = walk.ask();
+      ok(deed !== null);
+      if (deed !== "gate" && deed.do === "pass") walk.goTo(deed.to);
+      else if (deed === "gate" || deed.do === "take") {
+        // Arriving turns the view towards it, so it is where the eye rests.
+        walk.point(ray(walk.camera, size, size.width / 2, size.height / 2));
+        settle(walk, 2);
+        if (deed === "gate") ok(walk.done, stage.name);
+        else ok((walk.state.keys >> deed.key & 1) === 1, stage.name);
+      } else {
+        const p = onFace(walk.frame, stage.plates[deed.plate])([
+          SPOT,
+          -SPOT,
+          0,
+        ]);
+        walk.walkTo(p[0], p[2]);
+      }
+      settle(walk, 2);
+    }
+    ok(walk.done, stage.name);
+  }
 });
 
 Deno.test("back takes a window, a key and a plate back with it", () => {
