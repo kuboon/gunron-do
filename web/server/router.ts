@@ -47,6 +47,7 @@ import * as TetraDoPlayer from "../client/tetra-do/player.tsx";
 import * as GunShooter from "../client/gun-shooter/page.tsx";
 import * as GunShooterPlayer from "../client/gun-shooter/player.tsx";
 import * as SciAmerican2008 from "../client/sci-american-2008/page.tsx";
+import * as Tesseract from "../client/tesseract/page.tsx";
 import RulesPage from "../client/pages/rules.tsx";
 
 /** Deploy path prefix. The build strips it back off when writing, so output lands at the root. */
@@ -186,6 +187,7 @@ router.get(
   routes.sciAmerican2008,
   pageAction(routes.sciAmerican2008, SciAmerican2008),
 );
+router.get(routes.tesseract, pageAction(routes.tesseract, Tesseract));
 
 // The card a shared round carries. Not a card this site draws — a template og.kbn.one fills in,
 // published as one JSON file so a link to a round can show what the round came to. It never

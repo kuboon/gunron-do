@@ -166,6 +166,19 @@ web/
       source.ts      # the source article's link
       islands/
         sa08-puzzles.tsx  # the box puzzles.ts draws into
+    tesseract/       # everything 八胞体めぐり is in the browser
+      page.tsx       # the screen: one island, and two links under the title
+      hypercube.ts   # the eight rooms, and what going through a wall does to a frame
+      rules.ts       # a stage without a screen: windows, keys, plates, the watchman — and a solver
+      stages.ts      # the five stages, as data
+      rooms.ts       # the rooms' names, colours and trigrams
+      walk.ts        # somebody in a stage: walking, going through windows, touching things
+      view.ts        # the rooms drawn from inside, one convex outline at a time
+      session.ts     # which stage, what is being said, the bests — and the one instance
+      engine.ts      # the canvas, the frame, the keys and the fingers
+      sound.ts       # the few sounds, synthesised
+      islands/
+        tesseract-walk.tsx  # the canvas's box, the pad of rooms, the stick and the sheets
     tetra-do/        # everything テトラ道 is in the browser
       page.tsx       # the screen: six islands and where they go
       rotation.ts    # the group: six moves, and the arithmetic that composes them
@@ -196,6 +209,9 @@ web/
       share.ts       # the og.kbn.one template a posted score's card is drawn from
     sci-american-2008/
       rules.md       # the three puzzles' rules, and what the reconstruction guessed
+    tesseract/
+      rules.md       # 八胞体めぐり's rules, and the geometry behind them
+      art.ts         # the picture on its social card, drawn by the game's own view.ts
     tetra-do/        # everything テトラ道 is on the server
       rules.md       # its rules
       art.ts         # the picture on its social card
@@ -338,6 +354,30 @@ with no DOM, and `moves_test.ts` checks them: M₁₂'s two moves reach exactly
 Where the article's figures could not be checked — the merge's exact order, M₂₄'s
 colours, Dotto's columns and starting table — the data is a reconstruction that
 meets the article's conditions; the rules page says which.
+
+## 八胞体めぐり
+
+A walk through the eight cubes a hypercube is bounded by. Nothing in it is a map
+somebody drew: a room is a signed axis, whoever stands in it carries a frame of
+four signed axes, and going through the wall ahead turns that frame a quarter in
+the plane of "ahead" and "out of the hypercube" — `cross` in `hypercube.ts`, four
+lines. Which room is through which window, and which face of it is the floor,
+both come from there. `hypercube_test.ts` checks what ought to follow: every
+window goes back to where it came from, straight on is home again in four rooms,
+round an edge in three with a quarter turn, and there are 192 frames in all.
+
+The puzzle needs less than a frame. Only the room and what is overhead matter,
+which is 48 positions, and `rules.ts` is written on those. Side windows never
+change what is overhead; only a floor or a ceiling does. Gate, key and plate all
+stand on a face and work only while it is the floor, and that is the whole
+difficulty. `solve` finds the fewest windows from anywhere — the tests use it to
+promise each stage can be finished, and the game's hint is its first step.
+
+It is drawn on a 2D canvas. From inside a convex room no wall hides another, and
+through a window there is only the next room, cut to the window's outline; so
+`view.ts` recurses through windows, clipping one convex outline to another, and
+wants neither WebGL nor a depth buffer. The few things standing in a room are
+boxes, painted far to near. The social card is the same `draw` with Skia under it.
 
 ## Styling
 
