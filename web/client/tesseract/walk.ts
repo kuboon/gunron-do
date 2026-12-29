@@ -524,7 +524,7 @@ export class Walk {
 
     if (state.room !== stage.gate.room) return;
     if (underfoot(state, stage.gate)) {
-      if (Math.hypot(eye[0], eye[2]) > 0.6) return;
+      if (Math.hypot(eye[0], eye[2]) > 0.4) return;
       if (finished(stage, this.state)) {
         this.done = true;
         this.hint = null;

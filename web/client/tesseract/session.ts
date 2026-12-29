@@ -13,6 +13,8 @@ import { type News, Walk } from "./walk.ts";
 const BEST_KEY = "tesseract:best";
 /** How long a line stays on the screen. */
 const READING = 3600;
+/** How long the gate has to itself before the result covers it. */
+const ARRIVAL = 700;
 
 export type Phase = "title" | "walking" | "paused" | "done";
 
@@ -75,7 +77,7 @@ class Session {
   }
 
   pause(): void {
-    if (this.phase !== "walking") return;
+    if (this.phase !== "walking" || this.walk.done) return;
     this.phase = "paused";
     this.tell();
   }
@@ -93,7 +95,7 @@ class Session {
   }
 
   hint(): void {
-    if (this.phase !== "walking" || this.walk.riding) return;
+    if (this.phase !== "walking" || this.walk.riding || this.walk.done) return;
     const deed = this.walk.ask();
     this.say(
       deed === null
@@ -170,8 +172,14 @@ class Session {
         globalThis.localStorage?.setItem(BEST_KEY, JSON.stringify(this.best));
       } catch { /* storage may be unavailable */ }
     }
-    this.phase = "done";
     this.say(null);
+    const { walk } = this;
+    setTimeout(() => {
+      // Unless the player has gone off somewhere else meanwhile.
+      if (this.walk !== walk || this.phase === "title") return;
+      this.phase = "done";
+      this.tell();
+    }, ARRIVAL);
   }
 }
 
