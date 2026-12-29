@@ -81,25 +81,19 @@ export const TesseractWalk = clientEntry(
       <div
         mix={[
           stickStyle,
-          on<HTMLElement>("pointerdown", (event) => {
+          on("pointerdown", (event) => {
             event.preventDefault();
             sound.unlock();
-            const node = event.currentTarget as HTMLElement;
+            const node = event.currentTarget;
             node.setPointerCapture(event.pointerId);
             lean(event, node);
           }),
-          on<HTMLElement>("pointermove", (event) => {
-            const node = event.currentTarget as HTMLElement;
+          on("pointermove", (event) => {
+            const node = event.currentTarget;
             if (node.hasPointerCapture(event.pointerId)) lean(event, node);
           }),
-          on<HTMLElement>(
-            "pointerup",
-            (event) => release(event.currentTarget as HTMLElement),
-          ),
-          on<HTMLElement>(
-            "pointercancel",
-            (event) => release(event.currentTarget as HTMLElement),
-          ),
+          on("pointerup", (event) => release(event.currentTarget)),
+          on("pointercancel", (event) => release(event.currentTarget)),
         ]}
         aria-hidden="true"
       >
