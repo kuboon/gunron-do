@@ -83,14 +83,15 @@ export const GunReplay = clientEntry(
     }
 
     /** The way into the game. The routes are the server's, so it is found from this page's own. */
-    const challenge = () => (
+    const challenge = (label = "挑戦する") => (
       <a
+        key="challenge"
         mix={[buttonStyle, linkStyle]}
         href={location.pathname.replace(/\/player(?:\.html)?\/?$/, "")}
         target={self === top ? undefined : "_blank"}
         rel="noopener"
       >
-        挑戦する
+        {label}
       </a>
     );
 
@@ -169,6 +170,7 @@ export const GunReplay = clientEntry(
               >
                 ▶ リプレイを見る
               </button>,
+              challenge("見ないで挑戦する"),
             ])
             : null}
 
@@ -189,6 +191,7 @@ export const GunReplay = clientEntry(
                     >
                       最初から
                     </button>
+                    {challenge("やめて挑戦する")}
                   </div>
                 </div>
               </div>
