@@ -272,6 +272,20 @@ export class Net {
       stroke(pen, outline(at), INK, 1, true);
     }
 
+    // Gold underfoot, where something stands that is the right way up from here.
+    const wanted = [
+      stage.gate,
+      ...stage.plates,
+      ...stage.keys.filter((_, i) => (state.keys >> i & 1) === 0),
+    ];
+    const { steps } = this.#cells.get(room)!;
+    for (const face of wanted) {
+      const down = steps[Math.abs(face.beyond)][1] * Math.sign(face.beyond);
+      if (face.room !== room || down > -0.9) continue;
+      fill(pen, outline(this.#on(face)), "#ffe28f");
+      stroke(pen, outline(this.#on(face)), INK, 1, true);
+    }
+
     if (stage.gate.room === room) {
       this.#gate(pen, stage.gate, unlocked(stage, state));
     }
