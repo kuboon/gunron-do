@@ -3,8 +3,8 @@
  *
  * The room itself is `engine.ts`'s, which is handed one box and draws into it. What is here is read
  * or pressed at leisure: the title with its stages, what the stage asks for, the buttons on the
- * map, the stick for a thumb, and the sheets. It redraws when something happens and when the player has
- * turned a corner, never by the frame.
+ * map, and the sheets. It redraws when something happens and when the player has turned a corner,
+ * never by the frame.
  */
 
 import {
@@ -18,7 +18,7 @@ import {
 
 import { refuseZoomGestures } from "../../gestures.ts";
 import { type Engine, start } from "../engine.ts";
-import { behind, opposite, type Room } from "../hypercube.ts";
+import { behind, opposite, type Room, type Side } from "../hypercube.ts";
 import { HIGH, type Slot, slots, spot, WIDE } from "../net.ts";
 import { css as paint, look } from "../rooms.ts";
 import { type Face, shut } from "../rules.ts";
@@ -55,49 +55,6 @@ export const TesseracWalk = clientEntry(
     const place = (node: Element | null) =>
       engine?.chart(node as HTMLElement | null);
 
-    /** The stick: where the thumb is on it, as a walk. */
-    function lean(event: PointerEvent, node: HTMLElement): void {
-      const box = node.getBoundingClientRect();
-      const reach = box.width / 2;
-      let x = (event.clientX - box.left - reach) / (reach * 0.7);
-      let y = (event.clientY - box.top - reach) / (reach * 0.7);
-      const far = Math.hypot(x, y);
-      if (far > 1) [x, y] = [x / far, y / far];
-      const knob = node.firstElementChild as HTMLElement;
-      knob.style.transform = `translate(${x * reach * 0.55}px, ${
-        y * reach * 0.55
-      }px)`;
-      engine?.lean(far < 0.2 ? 0 : -y, far < 0.2 ? 0 : x);
-    }
-    function release(node: HTMLElement): void {
-      (node.firstElementChild as HTMLElement).style.transform = "";
-      engine?.lean(0, 0);
-    }
-
-    const stick = () => (
-      <div
-        mix={[
-          stickStyle,
-          on("pointerdown", (event) => {
-            event.preventDefault();
-            sound.unlock();
-            const node = event.currentTarget;
-            node.setPointerCapture(event.pointerId);
-            lean(event, node);
-          }),
-          on("pointermove", (event) => {
-            const node = event.currentTarget;
-            if (node.hasPointerCapture(event.pointerId)) lean(event, node);
-          }),
-          on("pointerup", (event) => release(event.currentTarget)),
-          on("pointercancel", (event) => release(event.currentTarget)),
-        ]}
-        aria-hidden="true"
-      >
-        <span mix={knobStyle} />
-      </div>
-    );
-
     return () => {
       const { phase, line } = session;
       const playing = phase === "walking";
@@ -121,7 +78,6 @@ export const TesseracWalk = clientEntry(
                 {errand()}
                 {tools()}
                 {chart(place)}
-                {stick()}
               </>
             )
             : null}
@@ -248,11 +204,15 @@ function calm() {
 
 /**
  * The map: the eight rooms unfolded about this one. `net.ts` draws it, by the frame; here are the
- * six buttons over it, which do not move, because the map always turns to put what is ahead in the
- * same place. A press goes through.
+ * six buttons over it, and one on the middle when there is something to do here. They do not move,
+ * because the map always turns to put what is ahead in the same place. A press goes through.
  */
 function chart(place: (node: Element | null) => void): RemixNode {
-  const { stage, state, frame, facing } = session.walk;
+  const { stage, state, frame, facing, errand } = session.walk;
+  const at = (side: Side | null) => {
+    const [x, y] = spot(side);
+    return { left: `${(x / WIDE) * 100}%`, top: `${(y / HIGH) * 100}%` };
+  };
   return (
     <div mix={chartStyle} role="group" aria-label="まわりの部屋の展開図">
       <div
@@ -262,10 +222,19 @@ function chart(place: (node: Element | null) => void): RemixNode {
       >
         <span hidden />
       </div>
+      {/* First, so that where two overlap it is the room next door that is pressed. */}
+      {errand === null ? null : (
+        <button
+          key="いま"
+          type="button"
+          aria-label={USES[errand.kind]}
+          style={at(null)}
+          mix={[spotStyle, calm(), on("click", () => session.walk.use())]}
+        />
+      )}
       {Object.entries(slots(facing)).map(([label, side]) => {
         const room = behind(frame, side);
         const by = shut(stage, state, frame.room, room);
-        const [x, y] = spot(REST[label as Slot]);
         return (
           <button
             key={label}
@@ -273,10 +242,7 @@ function chart(place: (node: Element | null) => void): RemixNode {
             aria-label={`${label}の窓、${look(room).name}の間${
               by === null ? "" : "、閉"
             }`}
-            style={{
-              left: `${(x / WIDE) * 100}%`,
-              top: `${(y / HIGH) * 100}%`,
-            }}
+            style={at(REST[label as Slot])}
             mix={[
               spotStyle,
               calm(),
@@ -290,6 +256,12 @@ function chart(place: (node: Element | null) => void): RemixNode {
 }
 /** Where each window is on the map, whichever way the player faces: ahead is always -z there. */
 const REST = slots({ axis: 2, sign: -1 });
+/** What a press on the room one is in does. */
+const USES = {
+  key: "この部屋の鍵を取る",
+  plate: "この部屋の踏み板に乗る",
+  gate: "この部屋のゲートをくぐる",
+} as const;
 
 function menu(): RemixNode {
   return (
@@ -305,14 +277,18 @@ function menu(): RemixNode {
             <dd>窓か、右下の展開図の部屋を押す</dd>
           </div>
           <div>
+            <dt>使う</dt>
+            <dd>鍵、踏み板、ゲートを押す</dd>
+          </div>
+          <div>
             <dt>見まわす</dt>
-            <dd>ドラッグ、または ← →</dd>
+            <dd>ドラッグ</dd>
           </div>
-          <div>
+          <div data-keys>
             <dt>歩く</dt>
-            <dd>床を押す、左下のスティック、W A S D</dd>
+            <dd>W A S D と ← →、または床を押す</dd>
           </div>
-          <div>
+          <div data-keys>
             <dt>上と下</dt>
             <dd>E で天井の窓、Q で床の窓</dd>
           </div>
@@ -572,32 +548,7 @@ const spotStyle = css({
   "&:active": { background: "rgba(255, 206, 74, 0.6)" },
 });
 
-const stickStyle = css({
-  display: "none",
-  [TOUCH]: {
-    display: "grid",
-    placeItems: "center",
-    position: "absolute",
-    left: "max(1rem, env(safe-area-inset-left))",
-    bottom: "max(1.2rem, env(safe-area-inset-bottom))",
-    width: "7rem",
-    height: "7rem",
-    borderRadius: "50%",
-    background: "rgba(251, 248, 239, 0.4)",
-    border: "2px solid rgba(29, 34, 48, 0.65)",
-    touchAction: "none",
-  },
-});
-const knobStyle = css({
-  width: "2.9rem",
-  height: "2.9rem",
-  borderRadius: "50%",
-  background: PAPER,
-  border: `2px solid ${INK}`,
-  pointerEvents: "none",
-});
-
-/** Under the middle, clear of the map and the stick. */
+/** Under the middle, clear of the map. */
 const lineStyle = css({
   position: "absolute",
   left: "50%",
@@ -645,6 +596,8 @@ const helpStyle = css({
   "& div": { display: "grid", gridTemplateColumns: "4.6rem 1fr" },
   "& dt": { color: RED },
   "& dd": { margin: 0, fontWeight: 500 },
+  // Nothing to walk with, and no need to.
+  [TOUCH]: { "& [data-keys]": { display: "none" } },
 });
 const factsStyle = css({
   display: "grid",

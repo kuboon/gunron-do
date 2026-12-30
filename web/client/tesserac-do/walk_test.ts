@@ -4,7 +4,18 @@ import { equal, ok } from "node:assert/strict";
 
 import { CEILING, up } from "./hypercube.ts";
 import { STAGES } from "./stages.ts";
-import { draw, HALF, intersect, onFace, ray, SPOT } from "./view.ts";
+import {
+  type Camera,
+  draw,
+  focal,
+  HALF,
+  intersect,
+  onFace,
+  ray,
+  type Size,
+  SPOT,
+  type Vec,
+} from "./view.ts";
 import { type News, Walk } from "./walk.ts";
 
 const FRAME = 1 / 60;
@@ -85,6 +96,69 @@ Deno.test("a tap on what stands in the middle of the view walks up to it", () =>
   }
 });
 
+Deno.test("every stage can be done by tapping alone, on a phone either way up", () => {
+  for (
+    const size of [{ width: 390, height: 760 }, { width: 760, height: 390 }]
+  ) {
+    for (const stage of STAGES) {
+      const walk = new Walk(stage);
+      for (let i = 0; i < 60 && !walk.done; i += 1) {
+        const deed = walk.ask();
+        ok(deed !== null, stage.name);
+        if (deed !== "gate" && deed.do === "pass") {
+          walk.goTo(deed.to);
+          settle(walk, 2);
+          continue;
+        }
+        // Wherever it is on the screen after arriving, it is on it, and a tap there is enough.
+        const { errand, state, camera } = walk;
+        ok(errand !== null, stage.name);
+        const lift = errand.kind === "plate" ? 0 : 0.9;
+        const [x, y] = seen(camera, size, [
+          errand.at[0],
+          errand.at[1] + lift,
+          errand.at[2],
+        ]);
+        ok(x > 0 && x < size.width && y > 0 && y < size.height, errand.kind);
+        walk.point(ray(camera, size, x, y), false);
+        settle(walk, 3);
+        ok(walk.done || walk.state !== state, `${stage.name}: ${errand.kind}`);
+      }
+      ok(walk.done, stage.name);
+      equal(walk.windows, walk.par, stage.name);
+    }
+  }
+});
+
+Deno.test("a finger on the floor or a wall goes nowhere", () => {
+  const walk = new Walk(STAGES[0]);
+  const { eye } = walk.camera;
+  for (const at of [[0.3, -1, 0.4], [-1, -0.5, 0.2], [0.9, 0.9, -1]] as const) {
+    walk.point(at, false);
+    settle(walk, 1);
+    equal(walk.camera.eye, eye);
+  }
+});
+
+Deno.test("a plate one is standing on can be stepped on again", () => {
+  const stage = STAGES[2];
+  const walk = new Walk(stage);
+  for (let i = 0; i < 60 && !walk.state.flipped; i += 1) {
+    const deed = walk.ask();
+    ok(deed !== null && deed !== "gate");
+    if (deed.do === "pass") walk.goTo(deed.to);
+    else walk.use();
+    settle(walk, 3);
+  }
+  equal(walk.errand?.kind, "plate");
+  walk.use();
+  equal(walk.state.flipped, false);
+  settle(walk, 1);
+  equal(walk.state.flipped, false);
+  walk.use();
+  equal(walk.state.flipped, true);
+});
+
 Deno.test("back takes a window, a key and a plate back with it", () => {
   const walk = new Walk(STAGES[0]);
   const [room, overhead] = [walk.frame.room, up(walk.frame)];
@@ -151,6 +225,20 @@ Deno.test("an outline cut to another keeps to both", () => {
   equal(Math.round(area(intersect(square, [...across].reverse()))), 100);
   equal(intersect([20, 20, 30, 20, 30, 30], square).length, 0);
 });
+
+/** Where on the screen a point of the room is. */
+function seen({ eye, yaw, pitch }: Camera, size: Size, p: Vec) {
+  const [x, y, z] = p.map((c, i) => c - eye[i]);
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  const [t, k] = [Math.sin(pitch), Math.cos(pitch)];
+  const away = (x * s - z * c) * k + y * t;
+  ok(away > 0, "behind the player");
+  const f = focal(size) / away;
+  return [
+    size.width / 2 + (x * c + z * s) * f,
+    size.height / 2 - (y * k - (x * s - z * c) * t) * f,
+  ];
+}
 
 function area(outline: readonly number[]): number {
   let sum = 0;

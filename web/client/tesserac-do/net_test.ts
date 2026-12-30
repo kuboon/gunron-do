@@ -85,7 +85,7 @@ Deno.test("rooms side by side on the net share the wall between them", () => {
 });
 
 Deno.test("everything pressed on the map is on it", () => {
-  for (const side of SIDES) {
+  for (const side of [...SIDES, null]) {
     const [x, y] = spot(side);
     same(x > 20 && x < WIDE - 20 && y > 20 && y < HIGH - 20, true, "spot");
   }

@@ -179,7 +179,7 @@ web/
       engine.ts      # the canvas, the frame, the keys and the fingers
       sound.ts       # the few sounds, synthesised
       islands/
-        tesserac-walk.tsx  # the canvas's box, what is pressed on the map, the stick and the sheets
+        tesserac-walk.tsx  # the canvas's box, what is pressed on the map, and the sheets
     tetra-do/        # everything テトラ道 is in the browser
       page.tsx       # the screen: six islands and where they go
       rotation.ts    # the group: six moves, and the arithmetic that composes them
