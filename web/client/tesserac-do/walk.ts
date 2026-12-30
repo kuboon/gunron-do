@@ -24,7 +24,6 @@ import {
 import {
   begin,
   type Deed,
-  type Face,
   finished,
   pass,
   press,
