@@ -24,7 +24,6 @@ import {
 import {
   begin,
   type Deed,
-  type Face,
   finished,
   pass,
   press,
@@ -56,6 +55,8 @@ const MARGIN = 0.4;
 const EDGE = HALF - MARGIN;
 /** Where the eyes rest: a little down. */
 const LEVEL = -0.12;
+/** And as far down as they go for something on the floor. */
+const LOWEST = -0.5;
 /** Metres a second on foot. */
 const PACE = 3.4;
 
@@ -96,8 +97,22 @@ interface Ride {
   /** Where to look on the way there. */
   face: { yaw: number | null; pitch: number };
   /** And once through, when there is something to look at. */
-  then: number | null;
+  then: Look | null;
   watch: { from: Room; to: Room } | null;
+}
+
+/** Where to look: a heading, and how far up. */
+interface Look {
+  yaw: number;
+  pitch: number;
+}
+
+/** What there is to do on the floor one stands on, and where. */
+export interface Errand {
+  kind: "key" | "plate" | "gate";
+  /** Which of the stage's keys or plates it is. */
+  index: number;
+  at: Vec;
 }
 
 interface Memory {
@@ -131,6 +146,7 @@ export class Walk {
   /** Seconds left of the view coming to rest after a ride. */
   #rest = 0;
   #heading: number | null = null;
+  #level = LEVEL;
   /** The watchman stepping back to where it was, after it caught somebody. */
   #lag = 0;
 
@@ -285,10 +301,14 @@ export class Walk {
   }
 
   /** Which way to face after a ride: towards what there is to do on that floor, if anything. */
-  #sight(frame: Frame, state: State, after: readonly Vec[]): number | null {
+  #sight(frame: Frame, state: State, after: readonly Vec[]): Look | null {
     const { gate, keys, plates } = this.stage;
     const from = after[after.length - 1];
-    const towards = (p: Vec) => aim(from, p).yaw;
+    // Down at what is by one's feet, but only so far: the windows should stay in sight.
+    const towards = (p: Vec): Look => {
+      const { yaw, pitch } = aim(from, p);
+      return { yaw, pitch: clamp(pitch + 0.3, LOWEST, LEVEL) };
+    };
     if (underfoot(state, gate)) return towards([0, 0, 0]);
     const key = keys.find((face, i) =>
       underfoot(state, face) && (state.keys >> i & 1) === 0
@@ -323,18 +343,53 @@ export class Walk {
     this.#goal = { stops, since: this.time };
   }
 
-  /** What a tap on the screen meant: a window to go through, or a place to walk to. */
-  point(ray: Vec): void {
+  /** What there is to do on this floor, if anything. A key comes first, and then the gate. */
+  get errand(): Errand | null {
+    const { stage, state, frame } = this;
+    const key = stage.keys.findIndex((face, i) =>
+      underfoot(state, face) && (state.keys >> i & 1) === 0
+    );
+    if (key >= 0) {
+      const at = onFace(frame, stage.keys[key])([-SPOT, SPOT, 0]);
+      return { kind: "key", index: key, at };
+    }
+    if (underfoot(state, stage.gate)) {
+      return { kind: "gate", index: 0, at: [0, -HALF, 0] };
+    }
+    const plate = stage.plates.findIndex((face) => underfoot(state, face));
+    if (plate < 0) return null;
+    const at = onFace(frame, stage.plates[plate])([SPOT, -SPOT, 0]);
+    return { kind: "plate", index: plate, at };
+  }
+
+  /** Goes and does it: all there is to a room without having to walk in it. */
+  use(): void {
+    const { errand } = this;
+    if (errand === null || this.#ride !== null || this.done) return;
+    if (errand.kind === "plate" && this.#on === errand.index) {
+      // Already on it, so there is no walking onto it: a step on the spot.
+      this.#step(errand.index);
+      return;
+    }
+    this.walkTo(errand.at[0], errand.at[2]);
+  }
+
+  /**
+   * What a tap on the screen meant: a window to go through, something to use, or a place to walk to.
+   *
+   * With `walks` off, the last is nothing. A finger has no use for a place on the floor.
+   */
+  point(ray: Vec, walks = true): void {
     if (this.#ride !== null || this.done) return;
     const { eye } = this.camera;
     // Something standing on the floor, first: it is in front of whatever is behind it.
-    for (const [x, y, z, reach] of this.#standing()) {
+    for (const [x, y, z, reach] of this.#targets()) {
       const d: Vec = [x - eye[0], y - eye[1], z - eye[2]];
       const t = (d[0] * ray[0] + d[1] * ray[1] + d[2] * ray[2]) /
         (ray[0] ** 2 + ray[1] ** 2 + ray[2] ** 2);
       const miss = Math.hypot(...d.map((c, i) => c - ray[i] * t));
       if (t > 0 && miss < reach) {
-        this.walkTo(x, z);
+        this.use();
         return;
       }
     }
@@ -355,25 +410,20 @@ export class Walk {
       return;
     }
     // A place on the floor, or as near as one gets to a place on a wall.
-    if (hit !== CEILING) this.walkTo(at[0], at[2]);
+    if (walks && hit !== CEILING) this.walkTo(at[0], at[2]);
   }
 
-  /** What there is on this floor to walk up to: where, and how wide a tap finds it. */
-  #standing(): [number, number, number, number][] {
-    const { stage, state, frame } = this;
-    const found: [number, number, number, number][] = [];
-    const add = (face: Face, p: Vec, reach: number) => {
-      if (underfoot(state, face)) {
-        found.push([...onFace(frame, face)(p), reach]);
-      }
-    };
-    stage.keys.forEach((face, i) => {
-      if ((state.keys >> i & 1) === 1) return;
-      for (const h of [0.4, 0.9, 1.4]) add(face, [-SPOT, SPOT, h], 0.42);
-    });
-    for (const face of stage.plates) add(face, [SPOT, -SPOT, 0], 0.45);
-    for (const h of [0.3, 0.8, 1.4]) add(stage.gate, [0, 0, h], 0.75);
-    return found;
+  /** Where a tap finds what there is to do on this floor, and how wide. */
+  #targets(): [number, number, number, number][] {
+    const { errand } = this;
+    if (errand === null) return [];
+    const { kind, at: [x, y, z] } = errand;
+    const [reach, heights] = kind === "key"
+      ? [0.42, [0.4, 0.9, 1.4]]
+      : kind === "gate"
+      ? [0.75, [0.3, 0.8, 1.4]]
+      : [0.6, [0]];
+    return heights.map((h) => [x, y + h, z, reach]);
   }
 
   /** Back to before the last window. */
@@ -418,7 +468,7 @@ export class Walk {
     if (this.held || input.turn !== 0) this.#rest = 0;
     if (this.#rest > 0) {
       this.#rest -= dt;
-      this.#turn(this.#heading, LEVEL, dt);
+      this.#turn(this.#heading, this.#level, dt);
     }
     if (this.#ride === null) this.#touch();
   }
@@ -503,6 +553,7 @@ export class Walk {
           this.state = next;
           this.hint = null;
           this.#tell({ kind: "key", left: this.#missing() });
+          this.#turnBack();
         }
       } else if (near(p) < 0.8 && Math.abs(p[1] - eye[1]) < 1) {
         this.#say(`key ${i}`, { kind: "sideways" });
@@ -516,9 +567,8 @@ export class Walk {
       if (far < (this.#on === i ? 0.75 : 0.5)) on = i;
     });
     if (on !== null && this.#on === null) {
-      this.state = press(stage, this.state, on)!;
-      this.hint = null;
-      this.#tell({ kind: "plate", flipped: this.state.flipped });
+      this.#step(on);
+      this.#turnBack();
     }
     this.#on = on;
 
@@ -533,6 +583,22 @@ export class Walk {
         this.#say("locked", { kind: "locked", left: this.#missing() });
       }
     }
+  }
+
+  /** Steps on a plate. */
+  #step(plate: number): void {
+    this.state = press(this.stage, this.state, plate)!;
+    this.hint = null;
+    this.#tell({ kind: "plate", flipped: this.state.flipped });
+  }
+
+  /** Having been sent to a corner for something, looks back into the room it is in. */
+  #turnBack(): void {
+    if (this.#goal === null) return;
+    this.#goal = null;
+    this.#heading = aim(this.camera.eye, [0, 0, 0]).yaw;
+    this.#level = LEVEL;
+    this.#rest = 1;
   }
 
   #travel(ride: Ride, dt: number): void {
@@ -558,7 +624,8 @@ export class Walk {
     if (ride.gone >= ride.whole) {
       this.#ride = null;
       this.#rest = 0.8;
-      this.#heading = ride.then ?? ride.face.yaw;
+      this.#heading = ride.then?.yaw ?? ride.face.yaw;
+      this.#level = ride.then?.pitch ?? LEVEL;
       this.camera = { ...this.camera, eye: this.#clear(eye) };
       this.#tell({ kind: "landed" });
     }
@@ -568,8 +635,10 @@ export class Walk {
   #steer(ride: Ride, dt: number): void {
     if (this.held) return;
     // The way through a floor or a ceiling is worth seeing; after it, eyes level.
-    if (ride.crossed) this.#turn(ride.then ?? ride.face.yaw, LEVEL, dt);
-    else this.#turn(ride.face.yaw, ride.face.pitch, dt);
+    const { then, face } = ride;
+    if (ride.crossed) {
+      this.#turn(then?.yaw ?? face.yaw, then?.pitch ?? LEVEL, dt);
+    } else this.#turn(face.yaw, face.pitch, dt);
   }
 
   /** Eases the view towards a heading, or keeps its own, and a pitch. */

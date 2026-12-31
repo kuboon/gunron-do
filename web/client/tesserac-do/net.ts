@@ -133,10 +133,10 @@ function flat([x, y, z]: Vec): Vec {
   ];
 }
 
-/** Where a room's middle is on the map at rest, for what is pressed there. */
-export function spot(side: Side): readonly [number, number] {
+/** Where a room's middle is on the map at rest, for what is pressed there: `null` for this one's. */
+export function spot(side: Side | null): readonly [number, number] {
   const middle: [number, number, number] = [0, 0, 0];
-  middle[side.axis] = side.sign * STEP;
+  if (side !== null) middle[side.axis] = side.sign * STEP;
   const [x, y] = flat(middle);
   return [x, y];
 }
